@@ -1,0 +1,16 @@
+# Dependências e saídas podem ser recriadas pelas ferramentas.
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+
+# A configuração real é local; só o modelo fictício pode ser versionado.
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.claude/skills/
+
+Thumbs.db
+.DS_Store

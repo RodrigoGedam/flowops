@@ -1,0 +1,212 @@
+# Registro de progresso
+
+## 0.1 — PRD enxuto
+
+- Data: 27/11/2026
+- Fase / ID da tarefa: Etapa 0 / 0.1
+- Branch e commit: não se aplica (etapa 0, sem Git)
+- Objetivo e critérios de aceitação: PRD com público, hipótese, jornada, exemplos esperados e não objetivos. Aceite: o Rodrigo aprova escopo, não objetivos e exemplos; as perguntas abertas têm responsável e condição de fechamento.
+- Alterações realizadas:
+	- `PRODUCT.md` criado e revisado; está no rascunho 0.4 depois de três rodadas de revisão do Codex.
+	- `plano Flow.txt` v0.4.1:
+		- valores em centavos (`total_cents`, limite 50000);
+		- nó `fault_injection` atrás de flag, com política para a flag desligada (recusa de disparo e reprocessamento; o worker checa a flag ao consumir a etapa);
+		- fencing do lease com `clock_timestamp()` depois de travar a linha;
+		- regra única de leitura do input e saída das etapas (gatilho e `fault_injection` com saída vazia);
+		- 404 indistinguível entre organizações;
+		- aceites da flag distribuídos entre 2.2, 2.3, 2.5, 2.6 e 3.4;
+		- a retenção cobre só execuções terminais (rascunhos e versões não são expurgados).
+- Arquivos relevantes: `PRODUCT.md`, `plano Flow.txt`, `docs/progress.md`
+- Decisões e ADRs:
+	- Com o Rodrigo, via /grill-me: persona técnica; hipótese não validada; centavos; demo sem ramo falso; `fault_injection`; interface em pt-BR; sucesso sem métricas de negócio.
+	- Propostas pelo tech lead e aprovadas pelo Rodrigo em 27/11/2026: 404 indistinguível; dados fictícios como condição de uso; política da flag desligada.
+	- Aprovados pelo Rodrigo junto com o PRD: marcos de conclusão (MVP = 0.1 a 4.4; release = + 6.1 a 6.3).
+	- Os ADRs ficam para a 0.3.
+- Documento técnico (docs/technical/): não se aplica (sem código)
+- Worker e revisor: condução por Claude Code Opus 5.5 (tech lead, com o Rodrigo). Revisão pedida: Codex GPT-6.2 Sol medium; observado: gpt-6.2-sol, medium. Rodada 1: REVISE (8 achados). Rodada 2: REVISE (6 achados, todos aceitos). Rodada 3: REVISE (2 achados, aceitos: 404 do reprocessamento testado na 3.4 e das rotas da 3.6 na própria 3.6; prazo de retenção configurável com padrão de 30 dias). Rodada 4: APPROVED, com 1 achado baixo no plano (listagem da 3.6 retorna coleção da própria organização; 404 só para operações por ID), já aplicado.
+- Comandos de validação e resultados reais: nenhum (sem código)
+- Último commit verde: não se aplica
+- Pendências, riscos e limitações: nenhuma pendência na 0.1. A aprovação anterior do plano (v0.4) não cobre as edições da v0.4.1; a revisão do PRD verifica a consistência entre os dois documentos.
+- Próxima ação recomendada: 0.2 (especificação do motor).
+- Estado: concluído e validado (PRD aprovado pelo Rodrigo em 27/11/2026, junto com os marcos de conclusão)
+
+## 0.2 — Especificação do motor
+
+- Data: 27/11/2026
+- Fase / ID da tarefa: Etapa 0 / 0.2
+- Branch e commit: não se aplica (etapa 0, sem Git)
+- Objetivo e critérios de aceitação: especificar formato versionado do grafo, tipos de nó, validação, estados, transições, jobs, versão imutável e retomada. Aceite: cada regra tem exemplo e resultado esperado verificável por teste.
+- Alterações realizadas:
+	- `docs/specifications/engine.md` criado, com regras `ENG-*`, grafos válidos e inválidos e exemplos de ponta a ponta.
+	- Decisões de Q01 a Q17 aplicadas: novas regras ENG-V27, ENG-V28, ENG-T08, ENG-P08 a ENG-P12 e ENG-R07; ENG-R01, ENG-F05, ENG-F06, ENG-E02, ENG-V12 e ENG-J09 ajustadas; marcas de proposta removidas; seção 10 trocada por "Decisões fechadas".
+	- Revisão 1 do Codex aplicada (FLOW-REV-01 a 07): checagem de números no token; teto de 512 KB no transporte; profundidade máxima de 32; travas para arquivamento, publicação, disparo, reprocessamento e retenção; etapa em `worker_thread` com timeout e fencing; ordem dos erros pela entidade principal.
+	- Novas regras: ENG-V29, ENG-T09, ENG-J16, ENG-J17, ENG-P13 a ENG-P18 e ENG-R08. Alteradas: ENG-E02, ENG-V27, ENG-V28, ENG-T08, ENG-S13, ENG-J05, ENG-J09, ENG-J12, ENG-P07, ENG-P10, ENG-P11, ENG-P12 e ENG-R01.
+	- Q21 e Q22 aplicadas: nova regra ENG-P19; ENG-V28, ENG-V29, ENG-T09 e ENG-P17 ajustadas.
+	- Q23 e Q24 aplicadas: ENG-T09 mantida sem nova restrição, com a exceção documentada; nova regra ENG-P20 (grafo com até 38 níveis).
+	- Revisão 2 do Codex aplicada (FLOW-REV-08 a 11): leitor iterativo de tokens para todo JSON externo, no lugar do `JSON.parse` com reviver (profundidade do documento inteiro, membros repetidos e texto dos números); `schemaVersion` e `fail_first_n_attempts` validados sobre o token; rascunho guardado sem normalizar valores; trava do workflow em comando SQL próprio, antes de ler a última versão, com o cenário concorrente da primeira publicação.
+	- Revisão 2, novas regras: ENG-L01 a ENG-L04. Alteradas: ENG-G01, ENG-G07, ENG-E02, ENG-V02, ENG-V14, ENG-V28, ENG-V29, ENG-P07, ENG-P11 a ENG-P15, ENG-P17, ENG-P19, ENG-P20 e ENG-R08, além do "Como ler".
+	- Revisão 3 do Codex aplicada (FLOW-REV-12 a 14): a versão publicada guarda em `jsonb` o valor normalizado, em qualquer origem, nunca o texto; salvar rascunho, publicar e arquivar usam a mesma trava `FOR UPDATE`, e a publicação lê o rascunho só depois dela, com exemplo concorrente nas duas ordens; o 404 indistinguível vale depois da admissão do corpo pelo transporte e pelo leitor, com casos de corpo recusado.
+	- Revisão 3, novas regras: ENG-P21 e ENG-P22. Alteradas: ENG-L01, ENG-P02, ENG-P15 e ENG-P19.
+	- Esta seção de handoff.
+- Arquivos relevantes: `docs/specifications/engine.md`, `docs/progress.md`
+- Decisões e ADRs (27/11/2026, detalhes na seção 10 da especificação):
+	- Rodrigo aprovou as recomendações de Q01 a Q10 e de Q14.
+	- O tech lead aprovou as de Q11, Q12, Q13, Q15, Q16 e Q17.
+	- O tech lead decidiu Q18 e Q20.
+	- Rodrigo confirmou a Q19 (publicar workflow arquivado retorna 409 `workflow-archived`; arquivamento definitivo no MVP); a confirmação chegou ao worker por mensagem de orquestração.
+	- O tech lead aceitou as recomendações de Q21, Q22, Q23 e Q24. Com isso, Q18 a Q24 estão fechadas; Q23 e Q24 resultaram na manutenção da ENG-T09 e na nova ENG-P20.
+	- Os sete achados da revisão 1 foram aceitos pelo coordenador.
+	- O tech lead aceitou os quatro achados da revisão 2 e decidiu as correções.
+	- Detalhes decididos pelo worker nas próprias regras, sujeitos à revisão: JSON sintaticamente inválido → 400 `malformed-json` (ENG-L01); o envelope do corpo segue o limite da rota (ENG-L02); salvar rascunho recusa `schemaVersion` e `fail_first_n_attempts` numéricos fora do token aceito (ENG-P19); o reprocessamento trava o workflow antes da execução de origem (ENG-R08).
+	- O tech lead aceitou os três achados da revisão 3 e decidiu as correções; o ajuste do plano e do PRD sobre o 404 fica com o tech lead.
+	- Os ADRs ficam para a 0.3.
+- Documento técnico (docs/technical/): não se aplica (sem código)
+- Worker e revisor: worker Claude Code; pedido Claude Sonnet 5.5, high; observado no processo `--model claude-sonnet-5-5 --effort high`. Revisor: Codex; modelo/esforço informados pelo coordenador: GPT-6.2 Sol high (não observados por este worker). Rodada 1: REVISE (7 achados, todos aceitos). Rodada 2: REVISE (4 achados, todos aceitos). Rodada 3: REVISE (3 achados, todos aceitos).
+- Comandos de validação e resultados reais:
+	- Script Node sobre `engine.md`: 83 blocos JSON válidos; 149 regras, sem ID duplicado ou referência a regra inexistente; tabelas com colunas consistentes; sem byte nulo, CRLF, indentação por espaço ou espaço no fim de linha; nenhuma marca de proposta pendente.
+	- Segundo script Node: conferidos as profundidades dos exemplos de ENG-V29 e ENG-P20, o tamanho do corpo com 200.000 arrays (400.094 bytes, abaixo de 512 KB) e os tokens de `fail_first_n_attempts`.
+	- Experimento anterior no Node v24.21.0 local, fora do projeto: com 200.000 níveis, o parse sem reviver passa e o com reviver e o `JSON.stringify` estouram a pilha; `terminate` encerrou uma thread em laço síncrono enquanto o loop principal seguia ativo.
+	- A correção semântica das regras foi revista só por leitura: não há leitor, motor, banco nem testes; as regras de concorrência não foram executadas.
+- Último commit verde: não se aplica
+- Pendências, riscos e limitações: nenhuma questão aberta na especificação. O leitor de tokens é código próprio a implementar e testar. Guardar o rascunho com o texto recebido (ENG-P19) condiciona o schema da 2.3, porque `jsonb` não preserva o texto. Frações dentro do limite numérico podem arredondar, inclusive para zero (ENG-L04, ENG-P02). Salvar o rascunho de workflow arquivado foi decidido na ENG-P19: 409 `workflow-archived`.
+- Próxima ação recomendada: 4ª rodada de revisão do Codex.
+- Estado: em andamento (aguardando revisão do Codex)
+- Nota do tech lead (27/11/2026): fechados os dois pontos do relatório da rodada 3. Salvar o rascunho de um workflow arquivado retorna 409 `workflow-archived` (ENG-P19, editada pelo tech lead), e o PRD passa a citar o membro repetido entre as recusas antes do 404.
+- Revisão rodada 4 (27/11/2026, Codex GPT-6.2 Sol high): APPROVED. Dois achados baixos fora do engine.md (PRD: caso de isolamento; plano: aceite da 3.6; progress: pendência já fechada) foram corrigidos pelo tech lead. A aprovação confere com o engine.md atual (verificação do claudex-loop). Estado: aguardando aprovação do Rodrigo.
+- Estado final da 0.2: concluído e validado (engine.md aprovado pelo Rodrigo em 27/11/2026, junto com as decisões do tech lead tomadas na revisão).
+
+## 0.3 — ADRs e C4
+
+- Data: 27/11/2026
+- Fase / ID da tarefa: Etapa 0 / 0.3
+- Branch e commit: não se aplica (etapa 0, sem Git)
+- Objetivo e critérios de aceitação: registrar em ADRs curtos as decisões já aprovadas, sem nova comparação, e desenhar os diagramas C4 de contexto e de contêineres. Aceite: cada ADR tem contexto, decisão, alternativa descartada, consequências e condição de revisão (e status); o Rodrigo aprova.
+- Alterações realizadas:
+	- ADRs 0001 a 0008 criados, com índice em `docs/adr/README.md`.
+	- `docs/architecture/c4.md` criado com os diagramas de contexto (nível 1) e de contêineres (nível 2), em `flowchart` do Mermaid.
+	- Esta seção de handoff.
+	- Revisão rodada 1 aplicada (FLOW-03-01 a 08):
+		- 01, ADR 0002: três condições do fencing sob a trava da linha do job, para heartbeat, conclusão, retentativa e falha (ENG-J06, plano §4.4).
+		- 02 e 03, ADR 0005: ordem admissão → consulta com escopo (404) → validações, com exemplo; o filtro pela sessão vale para operações em nome do usuário, e captura e retenção são rotinas internas (ENG-J03, ENG-R08).
+		- 04, ADR 0006: origens direta, seed e rascunho separadas, com a ordem da ENG-P21; frase sobre precedência ajustada.
+		- 05, ADR 0008: logs de execução limitados a IDs e estados, sem payloads, literais de `config` ou segredos.
+		- 06, índice e ADRs: status Aceito mantido; nota única de aceite no `docs/adr/README.md`; marcações locais removidas de 0003, 0004, 0007 e 0008.
+		- 07, C4 de contexto: e-mail, Slack e Discord em grupo de backlog sem subetapa; notificação da 5.1 marcada como simulada.
+		- 08, C4 de contêineres: seta de sucesso e legenda ajustadas (retentativa, falha terminal e etapa `skipped` sem job).
+	- No ADR 0008, a linha de idioma passou a citar o README em português, como no plano §5 atual.
+- Arquivos relevantes: `docs/adr/`, `docs/architecture/c4.md`, `docs/progress.md`
+- Decisões e ADRs:
+	- Nenhuma decisão reaberta: 0001 motor próprio; 0002 fila no PostgreSQL; 0003 NestJS com Fastify; 0004 autenticação; 0005 multi-tenancy; 0006 leitor de JSON e armazenamento; 0007 formatação e lint; 0008 convenções.
+	- A redação das justificativas, consequências e condições de revisão escritas na 0.3 aguarda o aceite do Rodrigo (nota no `docs/adr/README.md`). Também são texto do worker, sem base nas fontes, as alternativas descartadas de 0003, 0007 e 0008; a nota não cita alternativas pelo nome.
+	- Os oito achados da rodada 1 foram aceitos pelo tech lead em 27/11/2026.
+- Documento técnico (docs/technical/): não se aplica (sem código)
+- Worker e revisor: worker Claude Code; pedido Claude Sonnet 5.5, medium; observado no processo da redação `--model claude-sonnet-5-5 --effort medium` e, na aplicação da rodada 1, `--effort medium` (sem `--model` na linha de comando; a sessão se identifica como `claude-sonnet-5-5`). Revisor: Codex; modelo/esforço informados pelo coordenador: GPT-6.2 Sol medium (não observados por este worker). Rodada 1: REVISE (8 achados, todos aceitos).
+- Comandos de validação e resultados reais:
+	- Depois da rodada 1, por busca e leitura: os 8 ADRs seguem com as 6 seções e status Aceito; sem marcações locais restantes; alvos dos links, âncoras e regras `ENG-*` conferidos; nos ADRs, no índice e no `c4.md` a busca não achou CR, indentação com espaço, espaço no fim da linha, linhas em branco duplicadas nem falta de newline final. Mermaid continua sem validação de sintaxe ou renderização.
+	- Na redação inicial, conferência só por leitura (busca no conteúdo e lista de arquivos): os 8 ADRs têm as 6 seções, na ordem, e status "Aceito — 27/11/2026"; os arquivos apontados pelos links existem e as âncoras correspondem a títulos do PRD e do `engine.md`; as regras `ENG-*` citadas existem no `engine.md` (conferidas contra a leitura); nos ADRs, no índice, no `c4.md` e neste arquivo, a busca não achou CR, linha indentada com espaço nem espaço no fim da linha; nenhum arquivo de `docs/` ficou sem newline final.
+	- Não executado: a sintaxe e a renderização dos diagramas Mermaid não foram validadas. A instalação temporária do Mermaid fora do projeto, junto com um script de checagem, foi negada pelo controle de permissões da sessão e não foi repetida.
+- Último commit verde: não se aplica
+- Pendências, riscos e limitações:
+	- As cinco contradições apontadas na redação (cabeçalho do `engine.md`, README no plano §5, PRD §8 e §10 e fencing no plano §4.4) aparecem corrigidas nos arquivos atuais; este worker não editou o plano, o PRD nem o `engine.md`.
+	- Mermaid não validado.
+	- O ADR 0004 receberá a nota com o resultado do spike da 3.1a.
+- Próxima ação recomendada: 2ª rodada de revisão do Codex (sem editar) e depois aprovação do Rodrigo.
+- Estado: em andamento (aguardando revisão do Codex e aprovação do Rodrigo)
+- Revisão rodada 2 (27/11/2026, Codex GPT-6.2 Sol medium): APPROVED, sem achados. O Mermaid foi conferido só por leitura. Estado: aguardando aprovação do Rodrigo, que inclui a redação pendente sinalizada no índice.
+- Estado final da 0.3: concluído e validado (ADRs, índice, C4 e a redação escrita na 0.3 aprovados pelo Rodrigo em 27/11/2026).
+
+## 0.4 — Backlog e ordens de trabalho
+
+- Data: 27/11/2026
+- Fase / ID da tarefa: Etapa 0 / 0.4
+- Branch e commit: não se aplica (etapa 0, sem Git)
+- Objetivo e critérios de aceitação: confirmar ou ajustar a divisão das etapas 1 a 4, rascunhar `AGENTS.md` e `CLAUDE.md` e preparar a ordem de trabalho da 1.1. Aceite: toda subetapa até a 4.4 tem objetivo, aceite e roteamento; o Rodrigo autoriza iniciar a implementação.
+- Alterações realizadas:
+	- `docs/specifications/backlog.md`: 34 subetapas de 1.1 a 4.4 (eram 23; 33 antes da revisão 1), matriz de rastreabilidade e mudanças propostas para o plano.
+	- Divisões propostas: 2.1 e 2.5 (a, b, c); 2.2, 2.3, 2.4, 2.6, 3.4, 3.5 e 3.6 (a, b).
+	- `AGENTS.md` com as regras comuns e a seção do Codex; `CLAUDE.md` importa o `AGENTS.md` (`@AGENTS.md`) e acrescenta só o específico do Claude Code, como pede o plano §12.
+	- `docs/work-orders/1.1.md`: ordem de trabalho da 1.1, com o bootstrap e a publicação fora do escopo.
+	- Esta seção de handoff.
+	- Revisão rodada 1 aplicada (FLOW-04-01 a 12):
+		- 01: a 2.4b entrega a falha terminal transacional completa (S15), reutilizada na 2.5b e na 3.4a; matriz e teste de recaptura atualizados; a 2.4b passou a G.
+		- 02: nova divisão 2.5b (persistência de todos os resultados, com retentativa) e 2.5c (worker e histórico), antes da API; a 3.4a virou a prova de retentativas e timeout; `abandoned` só na recaptura após perda do lease.
+		- 03: a 2.6a exige falha de inicialização fora do ambiente local; a restrição só sai na 3.2, com autorização por organização.
+		- 04 e 05: na 3.4b, fixture que apaga a origem entre os comandos e testes HTTP de `trigger_kind` e `reprocessed_from`; na 3.5a, o caso após o expurgo e as duas ordens com a retenção real; distinção registrada na matriz (R08).
+		- 06 e 07: 3.6b publica rascunho com ciclo (422, ENG-P01); 4.4 exige a jornada completa sem seed.
+		- 08 a 10 (ordem 1.1): retomada a partir do primeiro passo incompleto; busca de segredos só com caminhos e códigos de saída, antes de cada commit; lista dos documentos que o Prettier pode reformatar, com conferência de cada diff.
+		- 11: linhas da 2.6a e da 2.6b na tabela de roteamento, com a revisão cruzada. A origem registrada é a do plano §10.4 (`Sol medium -> Sonnet medium`), que difere do texto do achado (`Sol medium -> Sol medium`). O worker perguntou ao coordenador, que encerrou sem responder e devolveu a decisão; o worker manteve o texto do plano, sujeito à confirmação do tech lead.
+		- 12: o `AGENTS.md` registra o worktree por worker a partir da 1.2; o `CLAUDE.md` não mudou.
+		- Cobertura: a coluna "Testa" inclui a prova de ponta a ponta de J13, P07 e T06 na 3.5b.
+	- Decisões do Rodrigo P1 a P3 aplicadas na ordem 1.1 e na seção 5 do backlog.
+	- Revisão rodada 2 aplicada (FLOW-04-R2-01 a 06):
+		- R2-01 (ordem 1.1): antes de cada commit, autor e committer efetivos são comparados com o `noreply`, com saída só `confere` ou `diverge`; padrão genérico de e-mail com lista permitida (`noreply` e domínios de exemplo), informando só caminho e contagem; nenhuma prova imprime endereço.
+		- R2-02: arquivos locais ausentes do índice antes de cada commit e de todo o histórico alcançável (bloco D), também antes de qualquer push.
+		- R2-03 (backlog): a 3.2 retira só o modo local sem sessão; a abertura a terceiros depende do aceite da 3.5a e de autorização explícita do Rodrigo.
+		- R2-04: a 3.1a define a estratégia e a 3.2 prova identidade, organização e membership `owner` atômicas ou recuperáveis, com falha intermediária e rotas bloqueadas.
+		- R2-05: a 4.3 envia o texto JSON digitado, com o caso de número fora do limite e de membro repetido; matriz atualizada (L03 e P11 testadas também na 4.3).
+		- R2-06: o `CLAUDE.md` registra o `/grill-me` na sessão principal, as skills fora do Git, a origem (plano §14) e a reinstalação.
+	- Ajuste do tech lead depois da rodada 2 (ordem 1.1): corpo e trailers permitidos nos commits; `noreply@anthropic.com` na lista permitida; novo bloco E, que busca e-mails nas mensagens (`%B`, commit a commit, para informar hash e contagem) no histórico inteiro e no último commit, depois de cada commit e antes de qualquer push. Substitui a regra de commits só com o título, que o worker tinha acrescentado na rodada 2.
+	- Segundo ajuste do tech lead (ordem 1.1): `noreply@openai.com` na lista permitida; bloco E dividido em E1, que confere o arquivo da mensagem antes do commit e só então usa `git commit -F`, e E2, a prova sobre o histórico (mantida depois de cada commit, na retomada, no fim e antes de push); amend só da mensagem do último commit nunca publicado, sem consulta.
+	- Revisão rodada 3 aplicada (3 achados, ordem 1.1):
+		- R3-01 e R3-02: os pipelines dos blocos C, D, E1 e E2 foram trocados por um único script, `scripts/check-hygiene.sh` (`index`, `identity`, `message`, `history`; saídas 0, 1 e 2), com o texto completo na ordem, a ser criado na 1.1 pelo worker dela. Cada leitura tem o status conferido; saída inesperada vira 2; um autoteste (bloco E) cobre caso limpo, segredo falso em arquivo e em mensagem e falha simulada.
+		- Além da lista de requisitos, `history` também confere autor e committer de cada commit, para não perder a prova pedida na decisão P2.
+		- R3-03: o handoff versionado da 1.1 vai até o estado anterior ao commit final; a prova do HEAD final vai no `worker_done` e nas evidências da revisão de inspeção (passo 10 e aceite 8).
+	- Revisão rodada 4 aplicada (FLOW-04-R4-01 a 04, ordem 1.1):
+		- R4-01: o script examina nomes de arquivos do índice e do histórico com os mesmos padrões; nome sensível sai com 1 e é citado só por `blob:<ID>`. Os blocos que listam caminhos (retomada, A, B e o passo de formatação) passam antes pela checagem. Para `git status` ficar coberto, `index` também confere o nome dos não rastreados, além do pedido.
+		- R4-02: a instalação congelada e a formatação em checkout limpo foram para o bloco F, depois do commit final, sobre o HEAD final, com o hash do checkout conferido; o ponto de corte do handoff não mudou.
+		- R4-03: `.env` e `.env.*` entraram nos caminhos proibidos, com exceção de `.env.example`.
+		- R4-04: o autoteste sai com código diferente de zero se uma preparação ou expectativa falhar, e mantém o resumo. O caso do nome sensível foi lido como "o caso precisa sair com 1": o autoteste inteiro sai com 0 quando tudo passa.
+	- Rodada 5 (REVISE, 3 achados) aplicada na ordem 1.1, sem nova revisão, por decisão do Rodrigo; a cobertura independente fica para a inspeção da 1.1:
+		- R5-01: o Prettier recebe só os caminhos conferidos pelo `index` (bloco G; no bloco F, os do checkout limpo), nunca `.`; os scripts `format` e `format:check` ficam sem caminho fixo.
+		- R5-02: na retomada, o passo 10 só está completo com evidência de sucesso do bloco F e hash igual ao HEAD atual.
+		- R5-03: a retomada registra só `remote configurado` ou `sem remote`, sem URL, e para se houver remote.
+- Arquivos relevantes: `docs/specifications/backlog.md`, `AGENTS.md`, `CLAUDE.md`, `docs/work-orders/1.1.md`, `docs/progress.md`
+- Decisões e ADRs: nenhuma decisão reaberta e nenhum ADR alterado. O plano, o PRD, o `engine.md` e os ADRs não foram editados. Divisões, ajustes de distribuição e de roteamento da seção 5 do backlog são propostas: o tech lead as aplica no plano depois da aprovação.
+	- P1 (Rodrigo, 27/11/2026): o `plano Flow.txt` vai para o repositório público como está.
+	- P2 (Rodrigo, 27/11/2026): autor dos commits configurado só no repositório (sem `--global`), com o nome do Rodrigo e o endereço `noreply` do GitHub; o e-mail pessoal não aparece em commit nem em arquivo; a prova da 1.1 confere `%ae` e `%ce` no histórico e informa só `confere` ou `diverge` (rodada 2).
+	- P3 (Rodrigo, 27/11/2026): `.claude/skills/` fica fora do repositório, no `.gitignore` da 1.1; a prova confere que `git ls-files` não lista nada ali. Isso altera o primeiro commit descrito no plano §10.1, a aplicar pelo tech lead.
+	- Os 12 achados da rodada 1 foram aceitos pelo tech lead em 27/11/2026.
+	- Os 6 achados da rodada 2 foram aceitos em 27/11/2026. O tech lead decidiu que o e-mail pessoal não é passado ao worker em nenhuma forma, porque o padrão genérico já o cobre.
+	- Tech lead (27/11/2026): não proibir corpo nem trailers nos commits; permitir `noreply@anthropic.com`, o trailer `Co-Authored-By` dos agentes, e conferir as mensagens de commit informando só hash e contagem.
+	- Tech lead (27/11/2026): permitir `noreply@openai.com`; conferir a mensagem antes de cada commit; o worker pode corrigir por `git commit --amend`, sem consulta, só a mensagem de commit nunca publicado. É uma exceção à proibição de reescrever histórico e passa a valer com a aprovação da ordem 1.1 pelo Rodrigo.
+	- Os 3 achados da rodada 3 foram aceitos em 27/11/2026, com a decisão do tech lead de usar um único script versionado. O `AGENTS.md` e o plano §11 limitam as correções a 2 rodadas antes de a decisão ir ao Rodrigo; este worker não foi informado de uma decisão do Rodrigo sobre a rodada 3.
+	- O Rodrigo autorizou a 4ª rodada de correção em 27/11/2026 (informado pelo coordenador). Os 4 achados foram aceitos.
+	- Rodrigo, 27/11/2026: o orçamento de revisão acabou; aplicar os 3 achados da rodada 5 sem nova revisão, com cobertura pela inspeção da 1.1.
+	- Rodrigo, 27/11/2026: aprovada a exceção de `git commit --amend` só para a mensagem do último commit nunca publicado, nas condições do bloco D da ordem 1.1.
+	- Rodrigo, 27/11/2026: autorizado iniciar a implementação, começando pela 1.1 local (`git init` e commits locais, sem push nem remote).
+- Documento técnico (docs/technical/): não se aplica (sem código)
+- Worker e revisor: worker Claude Code; pedido Claude Sonnet 5.5, medium; observado no processo `--model claude-sonnet-5-5 --effort medium`. Na aplicação da rodada 1, observado `--effort medium` (sem `--model` na linha de comando; a sessão se identifica como `claude-sonnet-5-5`). Revisor: Codex; modelo/esforço informados pelo coordenador: GPT-6.2 Sol medium (não observados por este worker). Rodada 1: REVISE (12 achados, todos aceitos). Na aplicação da rodada 2, observado `--effort medium` (sem `--model` na linha de comando; a sessão se identifica como `claude-sonnet-5-5`). Rodada 2: REVISE (6 achados, todos aceitos); o coordenador não informou o modelo do revisor nesta rodada. Nos dois ajustes do tech lead, observado `--effort medium` (sem `--model` na linha de comando; a sessão se identifica como `claude-sonnet-5-5`). Na rodada 3, o mesmo foi observado. Rodada 3: REVISE (3 achados, todos aceitos); o coordenador não informou o modelo do revisor. Na rodada 4, observado no processo `--effort medium` (sem `--model` na linha de comando; a sessão se identifica como `claude-sonnet-5-5`). Rodada 4: REVISE (4 achados, todos aceitos; correção autorizada pelo Rodrigo); o coordenador não informou o modelo do revisor. Rodada 5: REVISE (3 achados, aplicados sem nova revisão); o coordenador não informou o modelo do revisor. Na aplicação, observado no processo `--effort medium` (sem `--model` na linha de comando; a sessão se identifica como `claude-sonnet-5-5`).
+- Comandos de validação e resultados reais:
+	- Depois da rodada 5: script de cobertura sem problemas (149/149 regras, 34 subetapas) e ensaio numa cópia descartável, sem instalar nada: `bash -n` sem erro no script e nos blocos de retomada e A a G; o autoteste (bloco E) saiu com 0 e `autoteste: ok` em 18 casos; o script é o mesmo da rodada 4. Com `pnpm` simulado e um remote fictício: a retomada sem remote listou o estado e, com remote, registrou só `remote configurado`, sem nome nem URL, e parou; o bloco G passou ao `pnpm` o não rastreado e nomes com espaço, sem `.` nem ignorados, e não o chamou quando o `index` acusou; o bloco F não usou `.` e, com o Prettier reprovando, saiu com 123 sem `prova final: ok`. A primeira execução marcou falha só porque o ensaio esperava código 1 nesse último caso; corrigida a expectativa, o ensaio foi repetido sem falhas. Prettier e pnpm reais não foram executados.
+	- Depois da rodada 4: script de cobertura sem problemas (149/149 regras, 34 subetapas) e ensaio numa cópia descartável, sem instalar nada, com o script e os blocos extraídos da própria ordem: `bash -n` sem erro no script e nos blocos de retomada, A, B, C, D, E e F; o autoteste (bloco E) saiu com 0 e `autoteste: ok` em 18 casos; com um script que aprova tudo e com falhas de preparação (`git init`, `git commit`, `mktemp`), saiu com código diferente de zero e `autoteste: FALHOU`. Nos casos extras: documentos atuais com `index` 0; nomes sensíveis citados só por `blob:<ID>` no índice, nos não rastreados e no histórico com merge, sem imprimir os valores fictícios; blocos A e retomada sem listar caminhos quando há achado; `.env` e `.env.*` acusados, `.env.example` e `.envrc` aceitos. Os blocos B e F rodaram com um `pnpm` simulado (F aprovou o caso limpo e reprovou instalação com erro, formatação permissiva ou com erro e árvore suja); com o `pnpm` real não foram executados. A primeira execução do ensaio reprovou o bloco F por um arquivo não rastreado deixado pelo próprio ensaio; depois de removê-lo, o ensaio inteiro foi repetido sem falhas.
+	- Depois da rodada 3: script de cobertura sem problemas (149/149 regras, 34 subetapas) e ensaio numa cópia descartável, sem instalar nada, com o script e os blocos extraídos da própria ordem: `bash -n` sem erro; o autoteste (bloco E) terminou em `autoteste: ok`; nos casos extras, `index` saiu com 0 sobre os documentos atuais e o próprio script, o bloco C fez o commit limpo e recusou uma mensagem com endereço fictício, achados em arquivo, binário, mensagem, identidade, caminho proibido e outra branch saíram com 1, falhas simuladas de `git`, `grep`, `mktemp` e `sort` e usos inválidos saíram com 2, e a correção por amend deixou o índice intacto e `history` com 0. Nenhum valor fictício apareceu na saída. Os passos 7 a 10 da ordem continuam sem ensaio.
+	- Depois do segundo ajuste: sem novo ensaio, por decisão do tech lead (só se a mudança quebrasse o bloco). Executados: script de cobertura sem problemas (149/149 regras, 34 subetapas), `bash -n` sem erro nos blocos C, D, E1 e E2 e conferência de que `email` e `allowed` têm um único valor nas três definições. O E1, o amend com `--only` e o endereço da OpenAI na lista não foram executados.
+	- Depois do ajuste do tech lead, o script de cobertura e o ensaio dos blocos C, D e E, extraídos do documento, numa cópia descartável: cobertura sem alteração (149/149 regras, 34 subetapas, 0 problemas); padrões iguais em C e E; E liberou histórico sem commits, mensagem sem corpo e corpo com o trailer permitido e endereços de exemplo; E apontou, só com hash e contagem, endereços fictícios fora da lista em corpo, trailer, título e outra branch, inclusive depois de um commit limpo; C aceitou o trailer permitido em arquivo e recusou 3 endereços semelhantes; os casos anteriores de C e D se repetiram; fora de um repositório, os três blocos informaram erro. Nenhum endereço apareceu na saída.
+	- Depois da rodada 2, o script de cobertura: 149 regras no `engine.md` e 149 na matriz, 34 subetapas, zero regras sem dono, nenhum teste antes da implementação e nenhum outro problema.
+	- Depois da rodada 2, ensaio dos blocos C e D da ordem 1.1, extraídos do documento, numa cópia descartável: liberação com os documentos atuais e com endereços permitidos; `diverge` com autor, committer ou identidade ausente; bloqueio com arquivos locais, segredo fictício e 4 endereços fictícios fora da lista (só caminho e contagem); o bloco D acusou uma skill já removida e um autor divergente no histórico; fora de um repositório, os blocos informaram erro. Nenhum endereço apareceu na saída. Os passos 7 a 10 continuam sem ensaio.
+	- Os arquivos das skills locais têm o mesmo hash dos do repositório de origem no commit citado no `CLAUDE.md` (consulta pública à API do GitHub, só leitura). O roteiro de reinstalação não foi executado.
+	- Depois da rodada 1, o mesmo script: 149 regras no `engine.md` e 149 na matriz, 34 subetapas, zero regras sem dono, nenhum teste antes da implementação e nenhum outro problema. O script passou a ignorar notas entre parênteses nas células da matriz.
+	- Ensaio dos passos 1 a 6 da ordem 1.1 numa cópia descartável, fora do projeto: 21 arquivos no índice com LF, `settings.local.json` e skills ignorados, autor e committer só com o `noreply`; o bloco C terminou com código 1 sem ocorrência e com código 0, listando só o caminho, para valores fictícios. O caso de erro da ferramenta e os passos 7 a 10 não foram ensaiados. A pasta do projeto continua sem `.git`.
+	- Redação inicial (antes da rodada 1):
+		- Script Node temporário, fora do projeto: 149 IDs `ENG-*` no `engine.md` e 149 na matriz, sem repetição nem regra sem dono; matriz coerente com o campo "Regras ENG" das 33 subetapas; nenhum teste de regra antes da primeira implementação; dependências só em subetapas anteriores; visão geral coerente com os blocos (estimativa e roteamento).
+		- No mesmo script, nos arquivos desta subetapa: links relativos existentes (âncoras não conferidas), sem CR, indentação com espaço, espaço no fim da linha ou falta de newline final; `AGENTS.md` com 110 linhas e `CLAUDE.md` com 29. A busca de segredos da ordem 1.1, aplicada à pasta, não achou nada.
+		- Não executado: Prettier, a importação `@AGENTS.md` numa sessão nova e os comandos da ordem 1.1. A cobertura de cada regra pelos aceites foi conferida só por leitura.
+- Último commit verde: não se aplica
+- Pendências, riscos e limitações:
+	- Mais subetapas significam mais revisões cruzadas, com cotas baixas.
+	- Onze subetapas são G e podem precisar de nova divisão na hora da ordem de trabalho.
+	- Não está verificado o que o Prettier mudará nos documentos aprovados; a ordem 1.1 traz o procedimento.
+	- As skills ficam só na pasta local: worktrees criados a partir da 1.2 não as recebem.
+	- O script não lê mensagens de tags anotadas, notas do Git, conteúdo de arquivos de commits antigos, nomes de branches e tags nem o reflog. Ele lê um arquivo e um commit por vez, e ficará mais lento quando o repositório crescer.
+	- Nomes de imagem em resolução dobrada (com `@2x.` antes da extensão) casam com o padrão de e-mail e bloqueiam o commit.
+	- Os blocos F e G não foram executados com pnpm e Prettier reais.
+	- As mudanças da rodada 5 não tiveram revisão independente: a inspeção da 1.1 precisa cobri-las.
+	- Os scripts `format` e `format:check` não têm caminho fixo: a CI (1.3) precisa passar a lista de arquivos.
+	- O cabeçalho do backlog ainda o descreve como proposta aguardando aprovação; não foi editado nesta tarefa.
+	- O script ainda não existe no repositório: a 1.1 o cria a partir do texto da ordem.
+	- O amend resolve só o último commit; um commit anterior, publicado ou alcançável por outra ref depende do Rodrigo. O commit substituído continua no reflog local, que `history` não lê.
+	- A lista permite os trailers `noreply@anthropic.com` e `noreply@openai.com`. Não foi verificado qual endereço o Codex usa; outro endereço é barrado por `message` antes do commit.
+	- Qualquer endereço fora da lista (por exemplo, em um lockfile) para a 1.1 até o Rodrigo revisar.
+	- Sem autorização para o repositório remoto, a 1.3 fica bloqueada.
+- Próxima ação recomendada: o tech lead despacha a 1.1 conforme a ordem (inspeção cobrindo as mudanças da rodada 5) e aplica no plano as mudanças propostas na seção 5 do backlog.
+- Estado: concluído e validado, com a ressalva de que os 3 achados da rodada 5 foram aplicados sem nova revisão independente, por decisão do Rodrigo; a cobertura fica para a inspeção da 1.1.

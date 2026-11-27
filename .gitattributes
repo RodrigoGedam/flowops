@@ -1,0 +1,20 @@
+# O Git guarda texto em LF mesmo com conversão automática ativa no Windows.
+* text=auto eol=lf
+
+# Arquivos binários precisam preservar os bytes originais.
+*.avif binary
+*.bmp binary
+*.gif binary
+*.ico binary
+*.jpeg binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.mov binary
+*.mp4 binary
+*.webm binary
+*.otf binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+*.pdf binary

@@ -1,0 +1,619 @@
+FLOWOPS — DOCUMENTO MESTRE DE CONTEXTO E PLANEJAMENTO
+Versão 0.5 | Estado: etapa 0 concluída (0.1 a 0.4 aprovadas pelo Rodrigo em 27/11/2026); implementação autorizada a partir da 1.1
+
+======================================================================
+1. INSTRUÇÕES DE ENTRADA PARA CLAUDE CODE E CODEX
+======================================================================
+Este documento é a referência inicial para um novo projeto de portfólio. Leia-o integralmente antes de propor alterações. Não presuma que funcionalidades, infraestrutura ou decisões propostas já foram implementadas ou aprovadas. Verifique o estado real do repositório, quando existir. Não confunda roadmap com evidência de conclusão.
+
+Na primeira sessão, não implemente o sistema inteiro. Apresente um resumo do entendimento, riscos, dúvidas que realmente bloqueiam decisões e um plano para a primeira fase. Priorize a etapa 0 (subetapas 0.1 a 0.4): PRD enxuto, critérios do MVP, contratos e decisões iniciais. A implementação depende da aprovação do responsável pelo projeto.
+
+Em sessões posteriores, leia AGENTS.md, CLAUDE.md, PRODUCT.md, documentação arquitetural, ADRs, backlog e registro de progresso. Verifique git status, branch, commits recentes e testes pertinentes. Preserve alterações existentes. Atualize o registro de progresso ao final de cada tarefa. Não registre como concluído aquilo que não foi validado.
+
+======================================================================
+2. CONTEXTO DO DESENVOLVEDOR
+======================================================================
+O responsável é um desenvolvedor full stack júnior, com foco em React e TypeScript, que deseja praticar problemas de engenharia próximos aos enfrentados por desenvolvedores plenos e seniores. Pretende utilizar Claude Code e Codex como colaboradores técnicos e mentores, mantendo a responsabilidade pelas decisões e pelo aprendizado.
+
+GitHub: https://github.com/RodrigoGedam?tab=repositories
+
+Projetos anteriores relevantes:
+- Financy: https://github.com/RodrigoGedam/financy — React, TypeScript, Vite, TanStack, Supabase Auth/PostgreSQL, RLS, precisão monetária, paginação remota, agregações no banco, migrations e deploy. O README registra uma revisão de desenvolvimento com 155 testes unitários, 19 de integração e 15 E2E. Estes são resultados históricos documentados, não uma nova execução independente.
+- Brevly: https://github.com/RodrigoGedam/ftr-brevly — React/Vite, API REST Fastify, PostgreSQL, Drizzle, Docker, Vitest, exportação CSV, Cloudflare R2 e Swagger.
+- Widget Server: https://github.com/RodrigoGedam/Widget-Server — estrutura de backend com Docker, Drizzle e configuração de testes.
+- Prancheta Tática: https://github.com/RodrigoGedam/prancheta-tatica — estrutura com Supabase, PRODUCT.md, AGENTS.md, CLAUDE.md e documentação.
+- Portfolio: https://github.com/RodrigoGedam/Portfolio — projeto frontend com componentes e estrutura de testes.
+- Outros: Threads Clone, Restaurante Admin/Cardápio, jogos, landing pages, web scraping e aplicações menores.
+
+A análise anterior considerou listagem, READMEs e estrutura de arquivos selecionados, não uma auditoria integral ou execução de todos os projetos.
+
+Prioridades de aprendizado: arquitetura, modelagem de domínio, processamento assíncrono, mensageria, concorrência, consistência, multi-tenancy, autorização, tempo real, observabilidade, escalabilidade, segurança, recuperação de falhas, testes e operação de sistemas. O projeto não equivale automaticamente a experiência profissional sênior.
+
+======================================================================
+3. VISÃO DO PRODUTO
+======================================================================
+Nome de trabalho: FlowOps.
+Descrição: Workflow Automation & Integration Platform.
+Categoria: SaaS B2B multi-tenant, inspirado em n8n, Zapier e Make.
+Objetivo: permitir que empresas criem automações visualmente, conectem serviços externos, configurem condições, recebam webhooks, programem execuções e acompanhem o processamento em tempo real.
+Diferencial técnico: motor de execução de workflows próprio, testável independentemente do framework web. Não construir apenas um clone visual ou encapsular um motor existente como solução principal.
+
+Público inicial: pequenas equipes e empresas que necessitam automatizar tarefas repetitivas e integrações. Hipótese de produto, a validar no PRD.
+
+Exemplo da visão futura: um e-commerce envia um evento de novo pedido por webhook. FlowOps valida o payload, verifica se o valor supera R$ 500, envia uma notificação prioritária quando necessário e registra o resultado. O operador acompanha cada etapa, investiga falhas e pode reprocessar conforme regras explícitas.
+
+Demonstração MVP do mesmo caso: com pedido fictício em JSON e gatilho manual, usar a condição order.total_cents > 50000 (valores em centavos inteiros) e gerar saída JSON de prioridade, sem webhook ou notificação real.
+
+Objetivo de portfólio: ser o projeto principal, complementando Financy (qualidade e regras financeiras) e Brevly (API e full stack). Entregar demonstração funcional, código legível, decisões justificadas, testes reproduzíveis e estudo de caso técnico.
+
+======================================================================
+4. ESCOPO FUNCIONAL
+======================================================================
+4.1 Identidade e organizações
+- Cadastro, autenticação, sessão e logout.
+- Organizações, workspaces, convites, associação de membros e permissões por papel (RBAC).
+- MVP: cada usuário cria uma organização no cadastro e é owner dela; não há convites, troca de organização nem outros papéis. O modelo de dados já suporta várias organizações e membros; uma segunda organização existe via seed para os testes de isolamento. Workspaces, convites e matriz completa ficam para depois.
+- Isolamento de dados entre organizações e auditoria de ações relevantes.
+
+4.2 Editor visual
+- Criar, listar, editar e arquivar workflows.
+- Nós arrastáveis, conexões, formulários de configuração e validação.
+- Tipos iniciais: gatilho manual, condição e transformação simples de JSON. Em dev, demo e testes existe também o nó fault_injection (fail_first_n_attempts), disponível só com FLOWOPS_ENABLE_FAULT_INJECTION=true e recusado na publicação com a flag desligada; ele demonstra retry, falha terminal e reprocessamento sem integração externa. Com a flag desligada, disparo e reprocessamento de versões que contêm fault_injection são recusados (409, RFC 9457). O worker só checa a flag ao consumir uma etapa do tipo fault_injection: nesse caso falha essa etapa imediatamente, sem retentativas, com o código fault_injection_disabled, e a execução fica failed e consultável. Etapas de outros tipos dessa versão rodam normalmente; se o ramo de fault_injection for skipped, a execução pode terminar succeeded.
+- Evoluir para webhook, HTTP, e-mail, Discord, Slack e agendamento.
+- Publicação manual e edição mínima no MVP; undo/redo, autosave e histórico visual de versões ficam para depois.
+- Validar tipos, conexões, dependências, nós inacessíveis e ciclos.
+- Uma execução deve usar uma versão imutável do workflow publicado.
+
+4.3 Motor de execução
+- Interpretar a representação do grafo e resolver dependências.
+- Começar com DAG (grafo direcionado acíclico), sem loops ou execução de código arbitrário fornecido pelo usuário.
+- Condição em estrutura fixa { path, operator, value }: path é caminho simples no JSON (ex.: order.total); operadores ==, !=, >, >=, <, <=, exists e contains; combinação por all/any com um nível. Transformação é mapeamento { campoSaida: caminho | literal }, sem funções. JSONata ou expressões livres só via ADR.
+- Executar etapas sequenciais e condicionais; adicionar paralelismo controlado posteriormente.
+- Persistir estados, resultados intermediários, erros e tentativas.
+- Começar com uma raiz manual e sem junções (mais de uma entrada em um nó). Ramificação não escolhida fica skipped sem bloquear a execução. Especificar junções antes de adicioná-las.
+- Estados: queued, running, succeeded e failed; etapas também podem ser skipped. canceled fica reservado no modelo, sem API nem UI no MVP (cancelamento é a expansão 5.11). Transições e política de retomada devem ser especificadas e testadas.
+
+4.4 Filas e confiabilidade
+- Fila implementada no PostgreSQL: tabela de jobs consumida com FOR UPDATE SKIP LOCKED, sem biblioteca de fila. Um job por etapa: o worker executa uma etapa, grava o resultado e enfileira as próximas na mesma transação. Workers independentes, concorrência limitada.
+- Padrões do MVP (ajustáveis por tipo de nó depois): uma tentativa inicial e até 3 retentativas por etapa (no máximo 4 execuções da etapa); a 1ª retentativa espera 2 s, a 2ª 4 s e a 3ª 8 s, com jitter de ±20%, agendadas por run_at; falha na 4ª execução torna a etapa e a execução failed. Lease de 30 s renovado por heartbeat; timeout de 10 s por etapa. Lease expirado permite que outro worker retome a etapa, então a execução de cada etapa deve ser idempotente.
+- Proteção contra worker obsoleto (fencing): cada captura do job gera um lease_token novo. Heartbeat, conclusão, gravação do resultado e criação dos próximos jobs acontecem numa transação que primeiro trava a linha do job (SELECT ... FOR UPDATE) e confere que ele ainda está running, com o mesmo lease_token e com locked_until > clock_timestamp() (relógio corrente; não usar now(), que devolve o início da transação); só então executa os UPDATEs e INSERTs; se nenhuma linha for afetada, o worker descarta o próprio resultado. Uma constraint de unicidade (execução, nó) impede jobs sucessores duplicados.
+- Falha definitiva: a execução fica failed e consultável; a "dead-letter queue" é a consulta de execuções failed. Reprocessar cria nova execução da mesma versão publicada, com o mesmo input e link para a original; a execução anterior não é alterada.
+- Idempotência de eventos e etapas; reconhecer que entrega pelo menos uma vez pode gerar duplicatas.
+- Não prometer exactly-once para efeitos externos sem garantias do provedor.
+- Recuperação após interrupção do worker e persistência do histórico.
+- Leitura e saída das etapas: cada etapa lê o input original da execução (caminhos como order.total_cents resolvem contra ele) e as saídas das etapas anteriores. O gatilho não copia o input e tem saída vazia; fault_injection, quando tem sucesso, também tem saída vazia.
+- Limites do MVP: input de até 256 KB e saída de até 64 KB por etapa (na prática, só condição e transformação produzem saída), recusados acima disso com erro claro. Logs não registram payloads, apenas IDs e estados.
+- Retenção mínima, obrigatória antes de abrir a terceiros: uma rotina agendada no worker apaga apenas execuções terminais (succeeded ou failed) concluídas há mais tempo que o prazo de retenção, contado a partir de finished_at. O prazo é configurável, com padrão de 30 dias; os exemplos e aceites usam o prazo efetivo configurado; execuções queued ou running nunca são apagadas, por mais antigas que sejam. Cada remoção é uma transação que apaga juntos a execução, seus jobs, etapas e tentativas. Toda execução grava trigger_kind (manual ou reprocess), que nunca muda. O link reprocessed_from é opcional, com ON DELETE SET NULL. Se a original expirar, a execução nova continua íntegra; a interface mostra "original removida pela retenção" quando trigger_kind = reprocess e o link é nulo; dados de execução só são acessíveis a membros da organização; interface e README avisam que o MVP não aceita dados pessoais ou segredos. A retenção cobre só dados de execuções terminais: rascunhos e versões publicadas (incluindo literais na configuração dos nós) não são expurgados, e a exclusão definitiva de workflows é não objetivo do MVP; por isso o aviso de dados fictícios aparece também na configuração de nós. Mascaramento de campos sensíveis chega com credenciais (5.3).
+- Criar a execução e o primeiro job na mesma transação elimina a janela entre gravar e enfileirar; testar essa garantia desde a primeira entrega assíncrona (2.4). Redis + BullMQ, com outbox, é a expansão opcional 5.10.
+
+4.5 Integrações e credenciais
+- Webhooks autenticados quando aplicável, validação de payload e deduplicação.
+- HTTP requests com limites, timeout, proteção SSRF e políticas de saída.
+- Integrações com Discord, Slack e e-mail; usar mocks/sandbox em testes e na demo pública.
+- Credenciais criptografadas, acesso restrito, sem segredos em logs, respostas da API ou repositório.
+- Agendamentos com timezone explícito e política para execuções perdidas ou duplicadas.
+
+4.6 Tempo real e experiência de operação
+- Atualização de estado por SSE, histórico de execuções e logs por nó.
+- Reconexão e recuperação do estado via API; não depender exclusivamente de eventos em tempo real.
+- Dashboard de volume, sucesso/falha, duração, consumo e erros por workflow.
+- Busca, filtros, paginação remota, estados vazios, loading e tratamento de erros.
+
+4.7 Monetização (posterior ao MVP)
+- Planos Free, Pro e Enterprise simulados; quotas de uso e contabilização de execuções.
+- Stripe apenas em sandbox inicialmente, webhooks verificados e idempotentes.
+- Não incluir cobrança real sem decisão explícita.
+
+4.8 Limites do MVP
+Primeira fatia local e isolada: definição JSON/seed, versão publicada imutável, gatilho manual, condição, transformação, fila, worker e histórico por execução e etapa, mesmo que consultável apenas via API. Antes de abrir para terceiros, entregar sessão, organização, autorização no servidor, testes de isolamento e a retenção mínima da seção 4.4 (3.5). O MVP demonstrável inclui editor mínimo com React Flow (4.2a e 4.2b), sem undo/redo nem autosave. Integrações reais, SSE, editor avançado, paralelismo, pagamentos e observabilidade completa vêm depois. Acordar escopo e aceite na etapa 0.
+
+======================================================================
+5. STACK TECNOLÓGICA (DECIDIDA NO REFINAMENTO; VERSÕES A VALIDAR)
+======================================================================
+Linguagem: TypeScript, Node.js 24 LTS (engines e .nvmrc) e pnpm 12 (packageManager), com as mesmas versões no CI.
+Frontend: React + Vite, Tailwind CSS, shadcn/ui, React Flow (@xyflow/react), TanStack Router, TanStack Query, React Hook Form e Zod. Zustand só com ADR, se surgir estado global de UI que justifique.
+Backend: NestJS com adapter Fastify, REST + OpenAPI, módulos de domínio e contratos explícitos. Erros no formato RFC 9457 (Problem Details: type, title, status, detail, errors[]); erros de validação do grafo trazem o ID do nó ou da conexão problemática.
+Banco: PostgreSQL, Drizzle ORM e migrations versionadas; chaves primárias UUIDv7.
+Autenticação: Better Auth apenas para identidade e sessão (cadastro, login, sessão e cookies). Organizações e memberships em tabelas próprias, sem o plugin de organizações. Integração com NestJS validada por spike (3.1a); plano B: sessão própria (tabela de sessões, argon2 e cookie httpOnly).
+Fila: jobs no PostgreSQL com FOR UPDATE SKIP LOCKED, implementados no projeto (sem pg-boss); um job por etapa. Redis + BullMQ só como expansão opcional (5.10), sem operar as duas filas ao mesmo tempo.
+Tempo real: SSE; WebSocket apenas se houver necessidade bidirecional comprovada.
+Storage: Cloudflare R2, quando houver artefatos que justifiquem armazenamento de objetos.
+Monorepo: pnpm workspaces; Turborepo apenas se o pipeline ou o cache justificar.
+Testes: Vitest, Testcontainers, Playwright, k6.
+Formatação: EditorConfig + Prettier (tab com largura 4; ver seção 9), ESLint para regras de código.
+Infraestrutura: Docker, Docker Compose, GitHub Actions; hospedagem escolhida na 6.3. Requisito: PostgreSQL gerenciado e worker em processo sempre ligado (polling da fila); não usar serverless que hiberna.
+Observabilidade: logs estruturados em JSON com pino desde a 1.5 (executionId, stepId e organizationId quando existirem); OpenTelemetry, Prometheus, Grafana e backend de traces quando necessário (5.8).
+Pagamentos: Stripe sandbox.
+Convenções: código, nomes e commits em inglês; documentação, ADRs e comentários didáticos em português (README em português, com versão em inglês na 6.1). Conventional Commits; branch etapa/<id>-<slug>; um PR por subetapa, com o ID no título. Repositório público no GitHub desde a 1.1, com secret scanning e push protection.
+
+Não instalar todas as ferramentas no início. Validar versões, compatibilidade, licenças, custos e documentação oficial antes de adotá-las. Registrar alternativas e razões em ADRs. A stack é recomendação inicial, não contrato imutável.
+
+======================================================================
+6. ARQUITETURA PROPOSTA
+======================================================================
+Começar com monólito modular e workers independentes no mesmo monorepo. Evitar microsserviços prematuros, Kubernetes e abstrações sem necessidade demonstrada.
+
+Frontend React -> API NestJS (REST/SSE)
+API -> PostgreSQL (fonte de verdade)
+API -> execução + primeiro job no PostgreSQL (mesma transação) -> Worker
+Worker -> resultado da etapa + próximos jobs no PostgreSQL (mesma transação)
+Workers -> Workflow Engine -> integrações externas
+Workers -> PostgreSQL (estado e resultados)
+API -> frontend por consulta/polling no MVP; SSE mais tarde, mantendo a consulta para recuperação
+Observabilidade transversal na API, fila e workers.
+
+Módulos iniciais: auth, organizations/memberships, workflows/versions, executions, webhooks, integrations/credentials, audit, billing/usage (posterior).
+
+Princípios:
+- Separar regras de domínio da infraestrutura e dos frameworks.
+- Motor de workflow não deve depender de React, NestJS ou Redis diretamente.
+- Definir portas/interfaces somente quando ajudarem a testar e separar responsabilidades.
+- API e workers devem poder ser executados e escalados independentemente.
+- Usar transações, constraints e índices do PostgreSQL para proteger invariantes.
+- Controle de autorização no servidor em toda operação; nunca confiar em tenantId recebido do cliente sem validar associação e permissão.
+- Avaliar RLS como defesa adicional; não assumir que substitui autorização no backend.
+- Especificar garantias de consistência, duplicatas, locks/leases, limites de concorrência e políticas de reprocessamento.
+- Evitar persistir payloads sensíveis sem política de retenção e mascaramento.
+
+Entidades conceituais (não constituem schema aprovado): User, Organization, Membership, Workspace, Invitation, Workflow, WorkflowVersion, Execution, StepExecution, StepAttempt, Credential, WebhookEndpoint, Schedule, AuditLog, OutboxEvent, UsageEvent, Subscription.
+Modelagem a detalhar: chaves estrangeiras com escopo do tenant, constraints de unicidade e idempotência, formato versionado do grafo, integridade de referências, retenção de dados, índices para histórico e auditoria.
+
+======================================================================
+7. ESTRUTURA INICIAL DO REPOSITÓRIO
+======================================================================
+flowops/
+  apps/
+    web/
+    api/
+    worker/
+  packages/
+    workflow-engine/
+    database/
+    contracts/
+    integrations/
+    ui/
+    config/
+    observability/
+  infrastructure/
+    docker/
+    monitoring/
+    deployment/
+  tests/
+    integration/
+    e2e/
+    load/
+  docs/
+    architecture/
+    adr/
+    specifications/
+    diagrams/
+    runbooks/
+    technical/
+    progress.md
+  .claude/skills/            (local, fora do Git; ver seção 14)
+  .github/workflows/
+  .editorconfig
+  .prettierrc.json
+  .prettierignore
+  .nvmrc
+  AGENTS.md
+  CLAUDE.md
+  PRODUCT.md
+  README.md
+  docker-compose.yml
+  turbo.json
+  pnpm-workspace.yaml
+
+Estrutura proposta: criar diretórios/pacotes conforme a necessidade, sem scaffolding vazio excessivo. Definir regras de dependência entre pacotes e ownership dos contratos. Manter lockfile e scripts de execução reproduzíveis.
+
+======================================================================
+8. DESAFIOS DE ENGENHARIA E CRITÉRIOS DE VALIDAÇÃO
+======================================================================
+- Webhook duplicado: demonstrar deduplicação por chave apropriada ao tenant/provedor.
+- Worker interrompido: recuperar execução sem perder histórico; documentar o que ocorre com efeitos externos já realizados.
+- API externa indisponível: demonstrar timeout, retries limitados, backoff e falha definitiva; circuit breaker quando justificado.
+- Dois workers competindo: evitar transições inválidas e processamento duplicado indevido.
+- Acesso cruzado entre tenants: testes negativos para leitura, escrita, execuções, credenciais e eventos SSE.
+- Grafo circular ou inválido: rejeitar publicação antes da execução, com erro compreensível.
+- Edição durante execução: provar uso da versão publicada imutável.
+- Sobrecarga: rate limiting, quotas e backpressure; validar justiça entre tenants e limites de recursos.
+- Banco grava mas fila falha: provar que a execução e o primeiro job são gravados na mesma transação, e que o resultado de uma etapa e os próximos jobs também (2.4 e 2.5).
+- Integração lenta: correlacionar logs, métricas e traces por executionId, sem dados sensíveis.
+- HTTP para rede interna: bloquear destinos proibidos, inclusive redirecionamentos e resolução DNS insegura; não executar código arbitrário enviado por usuários.
+- Deploy com regressão: documentar rollback e compatibilidade de schema, sem supor que rollback de aplicação reverte migrations destrutivas.
+
+Segurança adicional: proteção CSRF conforme modelo de sessão, CORS restritivo, cookies seguros, validação de entrada, sanitização de saída, gestão de segredos, dependências auditadas, limites de payload, prevenção de abuso, autorização de SSE, política de retenção e remoção de dados. Usar dados fictícios na demo. Não expor chaves reais nem dados pessoais de testes.
+
+======================================================================
+9. TESTES E QUALIDADE
+======================================================================
+Unitários: algoritmo de grafos, condições, transições de estados, regras de autorização, idempotência e políticas de retry.
+Integração: PostgreSQL real em ambiente isolado (Testcontainers ou equivalente), migrations, filas, concorrência, tenant isolation e recuperação de falhas.
+E2E: login, criação de organização, edição/publicação do workflow, execução, histórico e falhas.
+Contratos: validação de schemas e compatibilidade da API.
+Carga: k6 com cenários explícitos, ambiente, volume, latência p50/p95/p99, throughput, taxa de erro e tamanho da fila. Metas numéricas devem ser definidas a partir de requisitos e baseline, não inventadas.
+Resiliência: desligar worker em ambiente de teste, simular erros de integração e indisponibilidade da fila.
+CI: lint, formatação, typecheck, testes, build e revisão de migrations. Separar desenvolvimento, staging e produção; nunca rodar fixtures destrutivas em produção.
+
+Documentação por implementação (obrigatória em toda subetapa que altera código):
+1. Documento técnico para desenvolvedores plenos e sêniores, em docs/technical/<id>-<slug>.md (ex.: docs/technical/2.4-fila-e-janela-banco-fila.md), listado em docs/technical/README.md. Conteúdo: contexto da subetapa; ferramentas e bibliotecas escolhidas, com motivo, alternativas consideradas e trade-offs (linkar o ADR em vez de repeti-lo); estrutura do código (pacotes e módulos tocados, direção das dependências, fluxo principal, invariantes e onde são garantidos, pontos de extensão); como rodar e testar; limitações conhecidas. Linguagem técnica e direta, sem explicar fundamentos básicos.
+2. Comentários didáticos no código, voltados para juniores e para quem está aprendendo a programar. Ficam nos pontos importantes: regra de negócio, invariante, concorrência, segurança, decisão não óbvia e trechos de algoritmo. Cada comentário é curto e direto, em português, e explica o que o trecho faz e por quê, em linguagem simples; um termo técnico inevitável é explicado em poucas palavras. Não comentar cada linha nem o óbvio; comentário não substitui nome claro. Comentário desatualizado ou que contradiz o código é defeito de revisão. Exemplo:
+	// Gravamos a execução e o pedido de processamento juntos: se um falhar, nenhum dos dois fica salvo.
+	// Assim não sobra uma execução "esquecida" que nenhum worker vai pegar.
+O revisor da subetapa verifica os dois itens.
+
+Formatação dos arquivos:
+- Indentação com tab e largura de exibição 4 em todos os arquivos que aceitam tab. O .editorconfig faz o editor aplicar isso ao abrir e salvar; o Prettier formata e confere (format e format:check). Recomendar no README as extensões EditorConfig e Prettier com formatar ao salvar.
+- Exceções impostas pelo formato: YAML não aceita tab, então usa 4 espaços; pnpm-lock.yaml e arquivos gerados ficam no .prettierignore, porque são escritos pelas próprias ferramentas.
+- UTF-8, final de linha LF, newline final e sem espaços sobrando no fim da linha (exceto Markdown, onde dois espaços podem ser quebra intencional).
+- O .editorconfig abaixo já existe na raiz da pasta, criado antes do Git. A subetapa 1.1 o confere e adiciona o Prettier:
+	.editorconfig
+		root = true
+		[*]
+		charset = utf-8
+		end_of_line = lf
+		insert_final_newline = true
+		trim_trailing_whitespace = true
+		indent_style = tab
+		indent_size = 4
+		tab_width = 4
+		[*.{yml,yaml}]
+		indent_style = space
+		indent_size = 4
+		[*.md]
+		trim_trailing_whitespace = false
+	.prettierrc.json
+		{ "useTabs": true, "tabWidth": 4, "endOfLine": "lf",
+		  "overrides": [{ "files": ["*.yml", "*.yaml"], "options": { "useTabs": false, "tabWidth": 4 } }] }
+- format:check roda no CI desde a 1.3 e falha o build se houver arquivo fora do padrão.
+
+Definition of Done:
+- Critérios de aceitação atendidos, com testes pertinentes e resultados registrados.
+- Código revisado, sem regressões conhecidas ocultadas, sem credenciais ou dados sensíveis.
+- Regras de autorização e validação contempladas.
+- Documentação/ADR atualizados quando necessário.
+- Em subetapas que alteram código: documento técnico em docs/technical/ e comentários didáticos nos pontos importantes, conforme acima.
+- Passam todas as verificações já existentes na subetapa (format:check desde a 1.1; lint, typecheck, test e build desde a 1.2; CI desde a 1.3); nenhum arquivo fora do padrão de tab com largura 4, salvo as exceções listadas.
+- Handoff atualizado, com modelo/esforço pedido e observado de worker e revisor.
+- Responsável consegue explicar a solução e seus trade-offs.
+- Alterações em branch/PR revisável; não fazer push, deploy, merge ou operação destrutiva sem autorização apropriada.
+
+======================================================================
+10. PLANO DE EXECUÇÃO POR ETAPAS
+======================================================================
+Avançar pelo aceite de cada marco, não pelo calendário. As 24 semanas originais eram estimativa flexível em dedicação parcial; rever após a primeira fatia. Escopo e critérios precisam de aprovação; não tratar plano como trabalho concluído.
+
+10.1 Tamanho das subetapas e orçamento de uso
+As assinaturas disponíveis têm limites de uso baixos. Por isso, cada etapa é dividida em subetapas pequenas (ex.: 2.4), dimensionadas para caber em uma sessão de worker e virar um PR pequeno. Regras:
+- Uma subetapa = um objetivo, uma branch/worktree, um PR e um conjunto de arquivos com dono único. Se, ao preparar a ordem de trabalho, o tech lead estimar que ela não cabe em uma sessão (muitos arquivos, mais de um pacote novo ou decisões ainda abertas), divide a subetapa antes de despachá-la.
+- Toda subetapa tem pontos de retomada: o worker faz commits pequenos e verdes ao longo do caminho e mantém o handoff (seção 12) atualizado em docs/progress.md. Uma interrupção por limite perde no máximo o trabalho feito desde o último commit.
+- Se o limite de uso estiver próximo, o worker para em estado verde, registra o handoff com "Estado: em andamento" e a próxima ação. A retomada parte desse registro e do git log, nunca da memória da sessão interrompida.
+- Não iniciar uma subetapa nova em sessão já perto do limite; preferir encerrar com handoff.
+- O tech lead mantém o próprio contexto enxuto: delega leitura extensa e implementação aos workers e recebe resumos. Revisões cruzadas usam o diff da subetapa, não o repositório inteiro.
+- Subetapas de uma etapa são sequenciais, salvo quando marcadas como paralelizáveis; paralelismo só com worktrees separados e arquivos disjuntos.
+- Etapa 0 (antes do Git): todas as subetapas são sequenciais e editam documentos diretamente na pasta do projeto, um agente por vez, sem branch, commit, PR ou worktree. O ponto de retomada é o handoff em docs/progress.md, atualizado ao fim de cada sessão; a revisão do outro provedor lê os documentos da pasta. Bootstrap da 1.1: um único agente, na pasta do projeto, executa git init e faz o primeiro commit (documentos aprovados da etapa 0, .editorconfig e .claude/skills/) na branch principal; logo em seguida cria a branch da 1.1 e segue nela, ainda na mesma pasta. Worktrees separados e despacho de workers pelo Orca passam a valer a partir da 1.2, quando já existe repositório com commit base.
+- "Commit verde" significa que passam todas as verificações já existentes até a subetapa atual: format:check a partir da 1.1; lint, typecheck, test e build a partir da 1.2; CI a partir da 1.3.
+
+10.2 Roteamento de modelo e esforço (claudex-route)
+O "Roteamento" de cada subetapa foi gerado com /claudex-route em 27/nov/2026, a partir dos modelos listados localmente (Claude Code: Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2; Codex: GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Terra, GPT-6 Luna). É ponto de partida, não garantia de disponibilidade, custo ou qualidade. No início de cada subetapa, o tech lead roda /claudex-route com a ordem de trabalho para confirmar ou ajustar a escolha e registra no handoff o modelo/esforço pedido e o observado.
+Assinaturas: Claude Pro e Codex Plus, ambas com cotas baixas. O roteamento abaixo é a versão econômica decidida no refinamento de 27/nov/2026.
+Critérios:
+- Tech lead: Claude Code Sonnet 5.5 medium na sessão principal do Orca. Trocar para Opus 5.5 high só nos decision gates da etapa 0 e nas subetapas 3.2, 3.3, 5.2 e 5.3.
+- Implementação com contrato claro: Sonnet 5.5 medium ou GPT-6.2 Sol medium. High quando há invariantes, concorrência ou segurança.
+- Tarefas estreitas e repetitivas com verificação explícita (configuração, fixtures, documentação derivada): GPT-6 Luna ou Haiku 5.5, low/medium.
+- Revisão independente: sempre pelo outro provedor em relação a quem implementou. Padrão: GPT-6.2 Sol (medium, ou high quando há invariantes) revisa o que o Claude produziu, e Sonnet 5.5 medium revisa o que o Codex produziu. GPT-6.2 Astra high só em 2.4, 3.2, 3.3, 5.2 e 5.3.
+- Escalada: xhigh (Opus 5.5 ou Astra) só para dúvida difícil que continue aberta após uma rodada. Fable 5.2, max e ultra não são padrão; exigem decisão explícita do Rodrigo.
+- Economia: preferir o menor modelo que cumpra o aceite. Fazer uma subetapa por janela de uso de cada provedor, alternando Claude e Codex quando possível. Não reexecutar automaticamente com modelo maior após falha; o tech lead diagnostica e decide.
+Guias oficiais: https://code.claude.com/docs/en/model-config | https://learn.chatgpt.com/docs/model-selection | https://orca.dev/docs/cli/orchestration
+
+10.3 Entregas comuns a toda subetapa
+Toda subetapa que altera código entrega, além do aceite próprio: documento técnico em docs/technical/, comentários didáticos nos pontos importantes, arquivos formatados e handoff atualizado (regras na seção 9). Subetapas só de decisão ou documentação (etapa 0) entregam o documento previsto e o handoff.
+
+10.4 Etapas e subetapas
+Formato: Depende de / Faça / Entrega / Aceite / Roteamento (worker -> revisor). "Depende de" omitido significa a subetapa anterior.
+
+ETAPA 0 — Produto, contratos e decisões (sem código; sem Git até a 1.1)
+
+0.1 PRD enxuto
+- Depende de: análise do plano; nenhuma implementação.
+- Faça: consolidar no PRD as decisões já tomadas no refinamento com /grill-me (27/nov/2026; seções 4 a 6) e usar /grill-me só para o que restar: público, hipótese, jornada do pedido fictício e não objetivos. Registrar resultados esperados para pedido de R$ 500 e acima de R$ 500.
+- Entrega: rascunho de PRODUCT.md.
+- Aceite: Rodrigo aprova escopo, não objetivos e exemplos esperados; perguntas abertas têm responsável e condição de fechamento.
+- Roteamento: Opus 5.5 high (tech lead conduz com o Rodrigo) -> GPT-6.2 Sol medium revisa critérios sem editar.
+
+0.2 Especificação do motor
+- Faça: formato versionado do grafo (JSON), tipos de nó do MVP, validação (ciclo, nós inacessíveis, raiz única, sem junções), estados de execução e de etapa, transições, skipped, versão publicada imutável e retomada, conforme as seções 4.3 e 4.4: condição { path, operator, value } com all/any, transformação por mapeamento, um job por etapa, padrões de retry/lease/timeout, cancelamento fora do MVP, reprocessamento como nova execução e limites de payload.
+- Entrega: docs/specifications/engine.md com exemplos de grafos válidos e inválidos.
+- Aceite: cada regra tem exemplo e resultado esperado verificável por teste.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+
+0.3 ADRs e C4
+- Faça: ADRs curtos (cerca de 1 página: contexto, decisão, alternativa descartada e consequências) que registram as decisões já tomadas, sem nova comparação: fila no PostgreSQL com SKIP LOCKED e um job por etapa; NestJS com adapter Fastify; Better Auth só para identidade e sessão, com plano B; tenancy do MVP (uma organização por usuário); formatação/lint (seção 9); convenções (idioma, commits, RFC 9457, UUIDv7). Diagramas C4 de contexto e contêineres.
+- Entrega: docs/adr/0001…, docs/architecture/c4.md.
+- Aceite: cada ADR tem contexto, decisão, alternativa descartada, consequências e condição de revisão; Rodrigo aprova.
+- Roteamento: Sonnet 5.5 medium redige -> GPT-6.2 Sol medium revisa sem editar.
+
+0.4 Backlog e ordens de trabalho
+- Faça: confirmar ou ajustar a divisão das etapas 1 a 4 conforme as decisões; rascunhar AGENTS.md e CLAUDE.md; preparar a ordem de trabalho da 1.1.
+- Entrega: docs/specifications/backlog.md e rascunhos de AGENTS.md/CLAUDE.md.
+- Aceite: toda subetapa até a 4.4 tem objetivo, aceite e roteamento; Rodrigo autoriza iniciar a implementação.
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+
+Nota da v0.5: para as etapas 1 a 4, a divisão oficial é docs/specifications/backlog.md (34 subetapas, aprovado em 27/11/2026, com objetivo, aceite, regras ENG, roteamento e matriz de rastreabilidade). Os blocos abaixo ficam como resumo de origem. Quando houver divergência, vale o backlog. A subetapa 2.5 foi dividida em 2.5a/b/c; 2.1 em a/b/c; 2.2, 2.3, 2.4, 2.6, 3.4, 3.5 e 3.6 em a/b. Ordens de trabalho ficam em docs/work-orders/<id>.md.
+
+ETAPA 1 — Fundação mínima reproduzível
+
+1.1 Repositório e padrões
+- Depende de: 0.4 e autorização para iniciar a implementação.
+- Faça: bootstrap conforme a 10.1 (git init e primeiro commit na pasta do projeto, depois branch da 1.1, sem worktree); fixar Node 24 LTS (engines e .nvmrc) e pnpm 12 (packageManager); pnpm workspace; conferir o .editorconfig existente e adicionar Prettier e .prettierignore conforme a seção 9; AGENTS.md e CLAUDE.md finais; docs/progress.md; docs/technical/README.md; .gitignore. Turbo não é obrigatório. Com autorização do Rodrigo, publicar o repositório no GitHub como público, com secret scanning e push protection ativados; registrar as convenções de commit, branch e PR no AGENTS.md.
+- Entrega: raiz do repositório e lockfile.
+- Aceite: em checkout limpo, pnpm install --frozen-lockfile funciona; pnpm format:check passa; um arquivo .ts ou .md novo aberto no editor já usa tab com largura 4.
+- Roteamento: GPT-6.2 Sol medium -> Sonnet 5.5 medium. Lockfile tem um único dono por vez.
+
+1.2 TypeScript, lint e testes
+- Faça: tsconfig base, ESLint, Vitest e scripts lint, typecheck, test e build na raiz.
+- Aceite: os quatro scripts rodam e falham quando devem (provar com erro proposital, depois revertido).
+- Roteamento: GPT-6.2 Sol medium -> Sonnet 5.5 medium.
+
+1.3 CI inicial
+- Faça: GitHub Actions com Node 24 e pnpm 12, install pelo lockfile, format:check, lint, typecheck, test e build.
+- Aceite: workflow verde em PR e vermelho quando a formatação está errada.
+- Roteamento: GPT-6 Luna medium -> Sonnet 5.5 medium.
+
+1.4 Banco local e migrations
+- Faça: Docker Compose com PostgreSQL (sem Redis no MVP), Drizzle, primeira migration mínima e helper de Testcontainers.
+- Aceite: subir serviços, migrar banco vazio e passar um teste de integração, localmente e no CI.
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+
+1.5 Esqueleto de API e worker
+- Faça: apps/api (NestJS com adapter Fastify) com health check, validação de variáveis de ambiente, logs JSON com pino e erros em RFC 9457; apps/worker como processo separado, com o mesmo logger, que inicia e encerra de forma limpa.
+- Aceite: ambos sobem e encerram com SIGTERM sem erro; health check testado; setup documentado reproduzível em checkout limpo.
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+
+ETAPA 2 — Motor e primeira fatia assíncrona local
+
+2.1 Validação do grafo
+- Depende de: 1.5 e 0.2 aprovada.
+- Faça: tipos do grafo e validação em packages/workflow-engine, TypeScript puro.
+- Aceite: testes unitários cobrem todos os exemplos da 0.2; o validador rejeita grafo circular com erro compreensível.
+- Roteamento: GPT-6.2 Sol high -> Sonnet 5.5 high. Se o motor ficar com o Codex, reservar packages/workflow-engine e seus testes a ele; Claude integra pelo contrato e não edita esse pacote ao mesmo tempo.
+
+2.2 Execução pura
+- Faça: ordenação de dependências, condição, transformação JSON, nó fault_injection, skipped e máquina de estados, sem I/O.
+- Aceite: pedido com total_cents 50001 gera saída prioritária e com 50000 não; fault_injection falha nas n primeiras tentativas e, com a flag passada explicitamente como desligada na configuração do motor, retorna fault_injection_disabled (teste puro, sem I/O); ramo não escolhido é skipped; transições inválidas são rejeitadas.
+- Roteamento: GPT-6.2 Sol high -> Sonnet 5.5 high.
+
+2.3 Persistência e publicação imutável
+- Faça: schema de workflow, versão, execução, etapa e tentativa, com chaves UUIDv7; publicação gera versão imutável; constraints protegem invariantes.
+- Aceite: editar o rascunho depois de publicar não altera a versão publicada; a operação de publicação usa o validador da 2.1 e não persiste versão inválida (grafo circular é rejeitado sem gravar nada); grafo com fault_injection é recusado com a flag desligada; testes de integração com PostgreSQL real.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+
+2.4 Fila e janela banco/fila
+- Depende de: 2.3 e ADR da fila aprovado.
+- Faça: tabela de jobs no PostgreSQL consumida com FOR UPDATE SKIP LOCKED; criar a execução e o primeiro job na mesma transação, para não existir execução gravada e não enfileirada. Lease de 30 s com heartbeat, lease_token por captura e agendamento por run_at. Tratar duplicatas.
+- Aceite: teste de falha entre gravação e publicação comprova a recuperação prevista no ADR.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Astra high.
+
+2.5 Worker e histórico
+- Faça: o worker consome um job por etapa, executa a etapa com o motor sobre a versão publicada e, na mesma transação, grava estado e resultado e enfileira as próximas etapas (ramos não escolhidos ficam skipped), condicionada ao lease_token vigente; constraint de unicidade (execução, nó) para os jobs.
+- Aceite: execução completa fica consultável com estado por etapa; um input de 100 KB (abaixo de 256 KB) com total_cents 50001 termina succeeded, com o gatilho sem copiar o input; com a flag desligada, o job de uma etapa fault_injection falha na hora com fault_injection_disabled, enquanto uma versão com o ramo de fault_injection skipped termina succeeded; editar o workflow depois não altera uma execução; o cenário básico de falha do ADR comprova recuperação.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+
+2.6 API de disparo e consulta (fecha a primeira fatia)
+- Faça: endpoints para publicar a partir de JSON/seed, disparar manualmente e consultar execução e etapas, sem depender do editor; OpenAPI inicial. Manter acesso local/isolado até a etapa 3.
+- Aceite: roteiro local reproduz os casos 50000 e 50001 via API; com a flag desligada, disparo de versão que contém fault_injection é recusado (409); publicar grafo circular pela API retorna erro compreensível e não cria versão; contratos validados.
+- Roteamento: GPT-6.2 Sol medium -> Sonnet 5.5 medium.
+
+ETAPA 3 — Isolamento, concorrência e resiliência
+
+3.1a Spike de autenticação
+- Depende de: 2.6 e ADR de autenticação aprovado.
+- Faça: spike de no máximo uma sessão, em branch descartável, provando Better Auth integrado ao NestJS com adapter Fastify: cadastro, login, sessão por cookie e leitura da sessão em um guard.
+- Entrega: nota curta no ADR de autenticação com o resultado e a decisão (seguir com Better Auth ou adotar o plano B: sessão própria com tabela de sessões, argon2 e cookie httpOnly).
+- Aceite: Rodrigo aprova a decisão; o código do spike não é mesclado.
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+
+3.1b Autenticação e sessão
+- Faça: integrar a solução decidida na 3.1a; cadastro, login, sessão, logout, cookies seguros e CSRF conforme o modelo de sessão.
+- Aceite: login e logout funcionam; rotas protegidas recusam acesso sem sessão; testes.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+
+3.2 Organização, membership e autorização
+- Faça: organização criada no cadastro, com o usuário como owner (sem convites, troca de organização ou outros papéis no MVP); membership no servidor; seed com segunda organização para os testes; autorização em toda operação; tenant derivado da sessão, nunca do cliente sem validação.
+- Aceite: organização B não lê, escreve ou executa dados de A (testes negativos para workflows, versões e execuções). Operações por ID sobre recurso de outra organização respondem 404, de forma indistinguível de um ID inexistente, depois que o corpo foi admitido pelo transporte e pelo leitor de JSON (um corpo recusado antes disso recebe 413, 400 ou 422, iguais para qualquer ID; ver engine.md), em leitura e nas mutações já disponíveis nesta subetapa (publicação e disparo). As rotas que chegam depois, reprocessamento (3.4) e rascunhos (3.6), repetem esse aceite.
+- Roteamento: Opus 5.5 high -> GPT-6.2 Astra high.
+
+3.3 Concorrência entre workers
+- Faça: lease com fencing por lease_token e transições protegidas pelo banco, conforme a seção 4.4.
+- Aceite: dois workers disputando não violam transições nem processam em duplicidade indevida; teste em que o worker A pausa, o lease expira, o worker B retoma e conclui, e A tenta concluir depois: a gravação de A não tem efeito e não surgem jobs sucessores duplicados. Segundo teste: o lease de A expira sem que ninguém recapture o job, e A tenta renovar ou concluir: nada é gravado e o job fica disponível para nova captura. Terceiro teste: a transação de conclusão de A começa antes do vencimento e só valida depois dele: a validação falha e nada é gravado.
+- Roteamento: Opus 5.5 high -> GPT-6.2 Astra high (xhigh só se a garantia continuar duvidosa). Um dono por vez para schema, migrations e contratos.
+
+3.4 Retries e falha terminal
+- Faça: timeout, retry limitado com backoff e jitter nos padrões da 0.2, falha terminal consultável e API de reprocessamento que cria nova execução da mesma versão, com o mesmo input e link para a original. Cancelamento fica fora do MVP (5.11).
+- Aceite: teste com fault_injection verifica a contagem (1 tentativa inicial + 3 retentativas, falha terminal na 4ª execução) e os intervalos de 2, 4 e 8 s dentro do jitter; com fail_first_n_attempts = 2 a etapa termina succeeded; a falha terminal fica consultável; reprocessar cria nova execução sem alterar a original. Isolamento do reprocessamento: execução de outra organização e ID inexistente retornam o mesmo 404, inclusive com a flag desligada; só uma execução falha da própria organização recebe 409. Cenário completo da flag: versão publicada e job enfileirado com a flag ligada, depois a flag desligada; disparo e reprocessamento são recusados (409) e o job pendente da etapa fault_injection termina failed com fault_injection_disabled. Não prometer efeitos externos exatamente uma vez.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+
+3.5 Recuperação, logs e runbook
+- Faça: retomada após worker desligado (lease expirado), limites de payload (256 KB de input, 64 KB por etapa), retenção mínima da seção 4.4 (prazo configurável, padrão de 30 dias) e runbook curto. Logs sem payload, só IDs e estados; mascaramento de campos sensíveis fica na 5.3.
+- Aceite: desligar o worker não perde execução aceita; payload acima do limite é recusado com erro claro; a rotina de retenção, testada com datas simuladas, apaga só execuções terminais vencidas com todos os seus jobs, etapas e tentativas; uma execução antiga ainda queued ou running não é apagada; uma execução recente reprocessada a partir de uma original vencida continua existindo, com o link nulo e trigger_kind = reprocess; a API de consulta retorna trigger_kind e reprocessed_from corretos nos três casos (execução manual, reprocessamento com original existente e reprocessamento com original removida); logs não guardam payloads nem segredos; o runbook reproduz o procedimento.
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+
+3.6 API de workflows e rascunhos
+- Depende de: 3.2.
+- Faça: contratos e endpoints para listar, criar, editar e arquivar workflows em rascunho e publicar a partir do rascunho, com autorização por organização; atualizar a OpenAPI. Ajustar o escopo conforme o backlog da 0.4.
+- Aceite: operações funcionam para membros da organização e operações por ID sobre workflow de outra organização retornam 404, indistinguível de ID inexistente, quando o corpo foi admitido (regra geral da 3.2; corpos recusados recebem as respostas uniformes da ENG-P22) (testes negativos em ler, editar, arquivar e publicar); a listagem retorna só os workflows da organização da sessão, com coleção vazia quando ela não tem nenhum; publicar a partir do rascunho usa o mesmo validador e não persiste versão inválida; contratos validados.
+- Roteamento: GPT-6.2 Sol medium -> Sonnet 5.5 high.
+
+ETAPA 4 — Interface e demonstração MVP
+
+4.1 Base do frontend
+- Depende de: 3.2.
+- Faça: apps/web com Vite, roteamento, cliente da API, login/logout e organização atual.
+- Aceite: navegação autenticada; sessão expirada volta ao login; navegação acessível por teclado.
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+
+4.2a Lista e canvas do editor
+- Depende de: 4.1 e 3.6.
+- Faça: lista e criação de workflows; canvas com React Flow, paleta com os três tipos de nó do MVP (mais fault_injection quando a flag estiver ligada) e conexões arrastáveis; salvar o rascunho pela API.
+- Aceite: usuário cria um workflow, monta o grafo no canvas, salva e reabre o rascunho sem perder nós nem conexões.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol medium. Não mudar a API unilateralmente no PR de UX.
+
+4.2b Configuração e publicação
+- Faça: painel de configuração por nó (condição e transformação nos formatos da 0.2, com React Hook Form e Zod) e publicação; destacar no canvas o nó ou a conexão apontados pelo erro RFC 9457.
+- Aceite: usuário publica um fluxo válido; grafo inválido mostra erro compreensível no nó ou na conexão problemática.
+- Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol medium.
+
+4.3 Disparo e histórico
+- Depende de: 4.2b e 3.5.
+- Faça: disparo, acompanhamento por polling (antes de SSE) e histórico por execução e etapa, com loading, estados vazios, feedback de erro e botão de reprocessar execução falha.
+- Aceite: usuário dispara pedidos dos dois lados do limiar e vê versão, etapa e resultado; reprocessa uma execução falha e vê a nova execução ligada à original; o histórico distingue, em teste de componente, execução manual, reprocessamento com original existente e reprocessamento com "original removida pela retenção".
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+
+4.4 E2E do roteiro MVP
+- Faça: Playwright com dados sintéticos cobrindo o roteiro, em escopo de testes separado e com contrato estável.
+- Aceite: E2E reproduzível localmente e no CI.
+- Roteamento: GPT-6.2 Sol medium -> Sonnet 5.5 medium.
+Marco: MVP local utilizável, com fluxo completo e histórico verificável.
+
+ETAPA 5 — Expansões opcionais (uma por vez; não bloqueiam a entrega do portfólio)
+Depende de: MVP (4.4) e justificativa para cada capacidade. Cada item é uma subetapa própria, com spec/ADR, PR pequeno, teste e limites claros; se crescer, dividir como em 10.1. Integração externa só é exposta após testes defensivos de limites, mascaramento e falha segura. Stripe só em sandbox e com decisão separada.
+5.1 Webhook autenticado e deduplicado com notificação simulada. Aceite: webhook repetido resulta em uma execução aceita. Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+5.2 HTTP externo com limites e proteção SSRF. Aceite: destinos internos, redirecionamentos e resolução DNS insegura bloqueados por testes. Roteamento: Opus 5.5 high -> GPT-6.2 Astra high.
+5.3 Credenciais criptografadas. Aceite: segredo nunca aparece em logs, respostas ou repositório; acesso por organização testado; inclui mascaramento de campos sensíveis e revisão da política de retenção da 3.5 para dados com credenciais. Roteamento: Opus 5.5 high -> GPT-6.2 Astra high.
+5.4 SSE. Aceite: reconecta sem vazamento entre organizações; consulta via API continua servindo de recuperação. Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol high.
+5.5 Agendamento. Aceite: timezone explícito; política de execuções perdidas ou duplicadas testada. Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+5.6 Editor visual avançado (React Flow, undo/redo, autosave, histórico de versões). Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+5.7 Junções e paralelismo controlado (especificar antes de implementar). Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+5.8 Observabilidade: OpenTelemetry, métricas e correlação por executionId sem dados sensíveis. Roteamento: GPT-6.2 Sol medium -> Sonnet 5.5 medium.
+5.9 Planos, quotas e Stripe sandbox. Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium.
+5.10 Fila com Redis + BullMQ (aprendizado de mensageria), com outbox ou reconciliação e ADR próprio, substituindo a fila no PostgreSQL sem operar as duas. Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+5.11 Cancelamento de execuções (estado canceled já reservado): API, UI e regra para etapa em andamento. Roteamento: Sonnet 5.5 high -> GPT-6.2 Sol high.
+
+ETAPA 6 — Release e estudo de caso
+Depende de: MVP verificado; não exige executar as expansões da etapa 5.
+
+6.1 Documentação de release
+- Faça: README em português e versão em inglês (screenshots e instruções locais), OpenAPI, diagramas C4, modelo de dados, revisão dos ADRs e índice de docs/technical/.
+- Aceite: outra pessoa segue o README em checkout limpo sem ajuda.
+- Roteamento: GPT-6 Luna medium -> Sonnet 5.5 medium.
+
+6.2 Operação e rollback
+- Faça: docs de operação e procedimento de rollback sem supor reversão de migrations destrutivas; CI verde no commit da release.
+- Aceite: procedimento documentado e ensaiado em ambiente local ou de teste.
+- Roteamento: GPT-6.2 Sol medium -> Sonnet 5.5 high (decisão inédita de deploy/rollback exige revisão independente).
+
+6.3 Demo, case e itens condicionais
+- Faça: vídeo curto e case técnico. Apresentar medidas reais apenas quando houver baseline, ambiente e método. Deploy só com autorização e dados fictícios. Escolher a hospedagem aqui: PostgreSQL gerenciado e worker em processo sempre ligado, sem serverless que hiberna.
+- Entrega: demo local reproduzível, opção de publicação aprovada, documentação e case técnico.
+- Aceite (da etapa 6 completa): outra pessoa repete a demo em checkout limpo e vê execução normal, condição, falha com retry limitado e isolamento entre organizações; o CI executa lint, typecheck, testes e build e está verde no commit da release; README (com screenshots e instruções locais), vídeo curto, OpenAPI, diagramas C4, modelo de dados, ADRs e case estão no repositório; o procedimento de rollback está documentado sem supor reversão de migrations destrutivas. Cada item condicional da seção 13 (publicação, CD, benchmarks) está entregue e validado ou registrado no case como não realizado, com motivo.
+- Roteamento: Sonnet 5.5 medium -> GPT-6.2 Sol medium. Rodrigo aprova merge e publicação.
+
+======================================================================
+11. FLUXO DE TRABALHO COM CLAUDE CODE E CODEX
+======================================================================
+O desenvolvedor é o responsável pelas decisões, requisitos, aprendizado e aprovação. Os agentes atuam como colaboradores e mentores.
+
+Divisão sugerida (papéis intercambiáveis; ver modelo/esforço por etapa na seção 10):
+- Claude Code: planejamento técnico, implementação, refatoração, regras de negócio e documentação.
+- Codex: revisão independente, testes, regressões, arquitetura, segurança e performance.
+- Alternar os papéis quando útil. Não assumir que um agente tem acesso automático à sessão ou ao histórico do outro.
+
+Orquestração no Orca, com Claude como tech lead:
+- Tech lead: Claude Code na sessão principal do Orca (Sonnet 5.5 medium; Opus 5.5 high só nos gates listados na seção 10.2). Mantém requisitos, ordens de trabalho, decision gates e integração. Não implementa subetapas grandes; se programar, vira implementador e precisa de revisão do outro provedor.
+- Workers: agentes Claude Code ou Codex despachados com a skill orchestration do Orca, cada um em worktree e branch próprios, com o modelo e o esforço do roteamento (seção 10.2).
+- Ferramentas: /claudex-route para confirmar modelo e esforço de cada subetapa; /claudex-loop (mode=review) para revisar ordens de trabalho consequentes ou ambíguas antes do despacho; /grill-me (skill grilling) para estressar decisões em aberto com o Rodrigo; orchestration (Orca) para despachar, acompanhar, perguntar e receber worker_done.
+
+Para cada subetapa:
+1. Rodrigo define ou aprova o problema e os critérios de aceitação (backlog).
+2. O tech lead lê o handoff e o git log, roda /claudex-route e escreve a ordem de trabalho: objetivo, arquivos e dono, aceite, comandos de prova, entregas de documentação e formatação e limite de escopo (cabe em uma sessão, conforme 10.1).
+3. Se a ordem for consequente ou ambígua, o outro provedor a revisa (/claudex-loop mode=review). Decisões em aberto passam por /grill-me com o Rodrigo.
+4. Rodrigo aprova a ordem de trabalho (decision gate).
+5. O tech lead despacha o worker pelo Orca, em worktree/branch próprios. Na etapa 0, antes do Git, vale a regra da 10.1: um agente por vez, na pasta do projeto, sem branch, commit ou PR. A 1.1 segue o bootstrap da 10.1, sem worktree; worktrees começam na 1.2.
+6. O worker implementa com commits pequenos e verdes, testes, documento técnico, comentários didáticos e handoff; pergunta ao tech lead quando bloqueado e sinaliza worker_done ao terminar.
+7. O tech lead roda os comandos de prova, confere o diff e despacha o revisor do outro provedor em sessão nova.
+8. Correções voltam ao mesmo worker, até 2 rodadas; depois, o tech lead apresenta o impasse ao Rodrigo.
+9. Rodrigo executa/analisa os testes, explica a solução e aprova o PR. Registrar ADRs, evidências e progresso.
+
+Não permitir dois agentes editando simultaneamente os mesmos arquivos na mesma working tree. Se houver paralelismo, utilizar branches/worktrees independentes, escopo definido e integração revisada. Não sobrescrever mudanças do outro agente.
+
+Instruções permanentes para os agentes:
+- Atue como engenheiro de software sênior e mentor, sem substituir o aprendizado do desenvolvedor.
+- Explique problema, conceitos, alternativas e trade-offs antes de propor solução.
+- Identifique riscos, dependências, casos extremos, concorrência e consistência.
+- Proponha plano de implementação e aguarde aprovação para mudanças relevantes.
+- Priorize simplicidade, segurança, testabilidade e manutenção; evite overengineering.
+- Faça mudanças pequenas e verificáveis. Não introduza dependências sem justificativa.
+- Escreva testes que verifiquem comportamento e invariantes, não apenas cobertura artificial.
+- Não silencie falhas de lint, types ou testes para obter resultado verde.
+- Explique as mudanças após implementar, incluindo arquivos principais e como verificar.
+- Diferencie fatos observados, hipóteses e sugestões. Nunca invente execução de testes ou métricas.
+- Em reviews, informe severidade, arquivo/linha, cenário de falha e sugestão de correção.
+- Não faça deploy, cobranças reais ou operações destrutivas sem autorização.
+- Registre decisões arquiteturais em ADRs com contexto, alternativas, decisão e consequências.
+- Consulte documentação oficial atualizada para bibliotecas e APIs quando necessário.
+- Não considere tarefa concluída apenas porque o código compila.
+
+======================================================================
+12. DOCUMENTAÇÃO E CONTINUIDADE ENTRE SESSÕES
+======================================================================
+Este TXT é o ponto de partida. Depois de inicializar o repositório, distribuir o conteúdo entre documentos canônicos versionados:
+- PRODUCT.md: visão, personas, escopo, requisitos e objetivos de aprendizado.
+- AGENTS.md: instruções compartilhadas, convenções, comandos, validação e limites de autorização.
+- CLAUDE.md: referenciar/importar AGENTS.md conforme suporte da ferramenta e indicar os documentos canônicos; evitar duplicar regras divergentes.
+- docs/specifications/: especificações funcionais e técnicas, critérios de aceitação e backlog.
+- docs/architecture/: contexto, containers, componentes, fluxos e modelo de dados.
+- docs/adr/: decisões arquiteturais numeradas.
+- docs/runbooks/: operação, incidentes, recuperação, deploy e rollback.
+- docs/technical/: documento técnico de cada subetapa implementada, para plenos e sêniores (seção 9), com índice em README.md.
+- docs/progress.md: estado real, tarefas, bloqueios e handoff.
+- README.md: apresentação pública e comandos de execução.
+
+Modelo de registro de handoff a preencher ao terminar cada tarefa:
+Data:
+Fase / ID da tarefa:
+Branch e commit (quando existir):
+Objetivo e critérios de aceitação:
+Alterações realizadas:
+Arquivos relevantes:
+Decisões e ADRs:
+Documento técnico (docs/technical/):
+Worker e revisor (modelo/esforço pedido e observado):
+Comandos de validação e resultados reais:
+Último commit verde (ponto de retomada):
+Pendências, riscos e limitações:
+Próxima ação recomendada:
+Estado: planejado / em andamento / bloqueado / concluído e validado.
+
+No início de cada sessão, comparar esse registro com git status/log e código. Em divergências, investigar e atualizar o registro; não tratar documentação desatualizada como prova. Não armazenar senhas, tokens, chaves ou dados pessoais nesses documentos.
+
+======================================================================
+13. ENTREGA FINAL DO PORTFÓLIO
+======================================================================
+Itens obrigatórios, salvo quando marcados como condicionais. Um item condicional deve ser entregue e validado ou registrado no case como não realizado, com motivo; o aceite correspondente está na subetapa 6.3 da seção 10.
+- Demonstração local reproduzível em checkout limpo, com dados fictícios.
+- Condicional: aplicação publicada com demonstração segura e dados fictícios, somente após autorização explícita de deploy.
+- README claro, screenshots, vídeo curto e instruções de execução local.
+- Documentação OpenAPI, diagramas C4, modelo de dados e ADRs.
+- Testes reproduzíveis e pipeline de CI (lint, typecheck, testes e build).
+- Condicional: CD/deploy automatizado, apenas junto com a publicação autorizada.
+- Condicional: benchmarks reais, com metodologia, ambiente, baseline, limitações e resultados; sem baseline e método definidos, o case declara a ausência de medições em vez de apresentar números.
+- Estudo de caso: problema, arquitetura, decisões, desafios, falhas encontradas, soluções, trade-offs e evolução.
+- Demonstração de execução normal, condição, falha, retry e isolamento de organizações.
+- Transparência sobre uso de Claude Code e Codex e sobre as contribuições e decisões do desenvolvedor.
+
+======================================================================
+14. PRIMEIRA SESSÃO — PRÓXIMOS PASSOS
+======================================================================
+Estado em 27/11/2026: a etapa 0 está concluída. Foram aprovados PRODUCT.md, docs/specifications/engine.md, docs/adr/0001 a 0008, docs/architecture/c4.md, docs/specifications/backlog.md, AGENTS.md, CLAUDE.md e docs/work-orders/1.1.md. O Rodrigo autorizou iniciar a implementação pela 1.1, que é local: git init e commits locais, sem push nem repositório remoto sem nova autorização.
+Decisões de publicação (Rodrigo, 27/11/2026):
+- este plano vai para o repositório público como está;
+- os commits usam o noreply do GitHub configurado localmente;
+- .claude/skills/ (grill-me e grilling, origem https://github.com/mattpocock/skills) fica fora do Git, e um clone novo reinstala as skills a partir dessa origem;
+- o worker pode corrigir com amend só a mensagem do último commit nunca publicado; qualquer outra reescrita de histórico exige o Rodrigo.
+
+Começar pela subetapa 0.1 da seção 10, com o Claude como tech lead no Orca. Na primeira conversa, trazer resumo, riscos prioritários e critérios da primeira fatia. Fila, framework, autenticação, tenancy e semântica do grafo já foram decididos no refinamento (seções 4 a 6) e só precisam ser registrados nos documentos da etapa 0. Rodrigo aprova o plano antes de inicializar o repositório ou escrever código. Usar o workflow e o handoff das seções 11 e 12.
+
+Prompt de entrada sugerido:
+"Leia o plano Flow.txt e verifique o estado real do projeto. Comece pela subetapa 0.1 e use /grill-me para as decisões em aberto. Em português, proponha PRD enxuto, critérios testáveis para a fatia do pedido fictício e as decisões de arquitetura necessárias, com alternativas e riscos. Atue como mentor. Não inicialize Git nem implemente antes da aprovação. Se o projeto já tiver avançado, use o registro de progresso, o commit e os testes pertinentes para validar seu estado."
+
+FIM DO DOCUMENTO
