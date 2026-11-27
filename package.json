@@ -4,6 +4,10 @@
 		"node": "24.x"
 	},
 	"packageManager": "pnpm@12.21.0",
+	"scripts": {
+		"format": "prettier --write --ignore-unknown",
+		"format:check": "prettier --check --ignore-unknown"
+	},
 	"devDependencies": {
 		"prettier": "3.10.0"
 	}
