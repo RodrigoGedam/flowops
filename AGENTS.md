@@ -9,16 +9,16 @@ FlowOps é uma plataforma multi-tenant de automação de workflows, com motor de
 
 ## Documentos
 
-| Documento | Para quê |
-|---|---|
-| [`plano Flow.txt`](plano%20Flow.txt) | Decisões, subetapas, roteamento (§10) e fluxo de trabalho (§11) |
-| [`PRODUCT.md`](PRODUCT.md) | PRD: escopo, exemplos esperados e não objetivos |
-| [`docs/specifications/engine.md`](docs/specifications/engine.md) | Regras `ENG-*` do motor |
-| [`docs/specifications/backlog.md`](docs/specifications/backlog.md) | Subetapas, aceites e matriz de rastreabilidade |
-| [`docs/work-orders/`](docs/work-orders/) | Ordem de trabalho de cada subetapa |
-| [`docs/adr/`](docs/adr/README.md) | Decisões de arquitetura |
-| [`docs/architecture/c4.md`](docs/architecture/c4.md) | Diagramas C4 |
-| [`docs/progress.md`](docs/progress.md) | Estado real e handoff |
+| Documento                                                          | Para quê                                                        |
+| ------------------------------------------------------------------ | --------------------------------------------------------------- |
+| [`plano Flow.txt`](plano%20Flow.txt)                               | Decisões, subetapas, roteamento (§10) e fluxo de trabalho (§11) |
+| [`PRODUCT.md`](PRODUCT.md)                                         | PRD: escopo, exemplos esperados e não objetivos                 |
+| [`docs/specifications/engine.md`](docs/specifications/engine.md)   | Regras `ENG-*` do motor                                         |
+| [`docs/specifications/backlog.md`](docs/specifications/backlog.md) | Subetapas, aceites e matriz de rastreabilidade                  |
+| [`docs/work-orders/`](docs/work-orders/)                           | Ordem de trabalho de cada subetapa                              |
+| [`docs/adr/`](docs/adr/README.md)                                  | Decisões de arquitetura                                         |
+| [`docs/architecture/c4.md`](docs/architecture/c4.md)               | Diagramas C4                                                    |
+| [`docs/progress.md`](docs/progress.md)                             | Estado real e handoff                                           |
 
 Em conflito entre documentos, não escolha sozinho: pergunte ao tech lead ou ao Rodrigo. Decisões aprovadas não são reabertas sem pedido.
 
@@ -56,16 +56,16 @@ Fontes: [plano §9](plano%20Flow.txt) e [ADR 0008](docs/adr/0008-convencoes.md).
 
 Placeholders: **a definir na 1.1**. Não os cite como executados antes de existirem.
 
-| Verificação | Comando | Passa a existir |
-|---|---|---|
-| Instalação | `pnpm install --frozen-lockfile` (a definir na 1.1) | 1.1 |
-| Formatação | `pnpm format:check` (a definir na 1.1) | 1.1 |
-| Lint | `pnpm lint` (a definir na 1.1) | 1.2 |
-| Tipos | `pnpm typecheck` (a definir na 1.1) | 1.2 |
-| Testes | `pnpm test` (a definir na 1.1) | 1.2 |
-| Build | `pnpm build` (a definir na 1.1) | 1.2 |
-| Integração | `pnpm test:integration` (a definir na 1.1) | 1.4 |
-| E2E | `pnpm test:e2e` (a definir na 1.1) | 4.4 |
+| Verificação | Comando                                             | Passa a existir |
+| ----------- | --------------------------------------------------- | --------------- |
+| Instalação  | `pnpm install --frozen-lockfile` (a definir na 1.1) | 1.1             |
+| Formatação  | `pnpm format:check` (a definir na 1.1)              | 1.1             |
+| Lint        | `pnpm lint` (a definir na 1.1)                      | 1.2             |
+| Tipos       | `pnpm typecheck` (a definir na 1.1)                 | 1.2             |
+| Testes      | `pnpm test` (a definir na 1.1)                      | 1.2             |
+| Build       | `pnpm build` (a definir na 1.1)                     | 1.2             |
+| Integração  | `pnpm test:integration` (a definir na 1.1)          | 1.4             |
+| E2E         | `pnpm test:e2e` (a definir na 1.1)                  | 4.4             |
 
 ## Definition of Done
 

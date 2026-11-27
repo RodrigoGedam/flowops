@@ -14,10 +14,10 @@ O JSON externo precisa ter a profundidade limitada, membros repetidos recusados 
 - **Rascunho gravado como `text`**: `graph` e `layout` guardam o texto recebido, sem normalizar valores (ENG-P19).
 - **Versão publicada gravada como `jsonb` normalizado**: em qualquer origem, o grafo passa pelo mesmo leitor e pela validação, e a versão guarda o valor já convertido, nunca o texto (ENG-P02).
 
-| Origem da publicação | Caminho até a versão |
-|---|---|
-| Direta | O corpo passa pelo transporte e pelo leitor antes de o workflow ser consultado; depois vêm 404, arquivamento, validação e gravação (ENG-L01, ENG-P17, ENG-P22) |
-| Seed | O grafo passa pelo mesmo leitor e segue as regras da publicação direta (ENG-L01, ENG-P02) |
+| Origem da publicação | Caminho até a versão                                                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Direta               | O corpo passa pelo transporte e pelo leitor antes de o workflow ser consultado; depois vêm 404, arquivamento, validação e gravação (ENG-L01, ENG-P17, ENG-P22)                         |
+| Seed                 | O grafo passa pelo mesmo leitor e segue as regras da publicação direta (ENG-L01, ENG-P02)                                                                                              |
 | A partir do rascunho | Numa transação, nesta ordem: trava `FOR UPDATE` do workflow (sem linha → 404), checagem de arquivamento, leitura do texto num comando seguinte, leitor, validação e gravação (ENG-P21) |
 
 ## Alternativa descartada

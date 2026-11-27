@@ -12,15 +12,15 @@ Agentes diferentes e o Rodrigo trabalham no mesmo repositório, que também serv
 
 Conforme o [plano §5](../../plano%20Flow.txt):
 
-| Tema | Convenção |
-|---|---|
-| Idioma | Código, nomes e commits em inglês; documentação, ADRs e comentários didáticos em português; README em português, com versão em inglês na 6.1 |
-| Commits | Conventional Commits |
-| Branches e PRs | `etapa/<id>-<slug>`; um PR por subetapa, com o ID no título (a partir do bootstrap da 1.1) |
-| Erros da API | RFC 9457 (`type`, `title`, `status`, `detail`, `errors[]`); erro de grafo aponta o nó ou a conexão e, quando não há nenhum dos dois, usa `pointer` (ENG-E01 na [especificação](../specifications/engine.md#2-validação-na-publicação)) |
-| Chaves primárias | UUIDv7 |
-| Logs | JSON com pino desde a 1.5. Nos logs de execução, os campos de domínio se limitam a IDs (como `executionId`, `stepId` e `organizationId`, quando existirem) e estados; sem payloads, sem literais de `config` e sem segredos ([plano §4.4 e subetapa 3.5](../../plano%20Flow.txt); [PRD §7](../../PRODUCT.md#7-requisitos-não-funcionais-do-mvp)) |
-| Versões | Node.js 24 LTS (`engines` e `.nvmrc`) e pnpm 12 (`packageManager`), as mesmas no CI |
+| Tema             | Convenção                                                                                                                                                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Idioma           | Código, nomes e commits em inglês; documentação, ADRs e comentários didáticos em português; README em português, com versão em inglês na 6.1                                                                                                                                                                                                     |
+| Commits          | Conventional Commits                                                                                                                                                                                                                                                                                                                             |
+| Branches e PRs   | `etapa/<id>-<slug>`; um PR por subetapa, com o ID no título (a partir do bootstrap da 1.1)                                                                                                                                                                                                                                                       |
+| Erros da API     | RFC 9457 (`type`, `title`, `status`, `detail`, `errors[]`); erro de grafo aponta o nó ou a conexão e, quando não há nenhum dos dois, usa `pointer` (ENG-E01 na [especificação](../specifications/engine.md#2-validação-na-publicação))                                                                                                           |
+| Chaves primárias | UUIDv7                                                                                                                                                                                                                                                                                                                                           |
+| Logs             | JSON com pino desde a 1.5. Nos logs de execução, os campos de domínio se limitam a IDs (como `executionId`, `stepId` e `organizationId`, quando existirem) e estados; sem payloads, sem literais de `config` e sem segredos ([plano §4.4 e subetapa 3.5](../../plano%20Flow.txt); [PRD §7](../../PRODUCT.md#7-requisitos-não-funcionais-do-mvp)) |
+| Versões          | Node.js 24 LTS (`engines` e `.nvmrc`) e pnpm 12 (`packageManager`), as mesmas no CI                                                                                                                                                                                                                                                              |
 
 ## Alternativa descartada
 

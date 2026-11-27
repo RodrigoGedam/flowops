@@ -18,52 +18,52 @@ Base: [plano §9 a §11](../../plano%20Flow.txt) (v0.4.1), [PRD](../../PRODUCT.m
 
 Os nomes nascem nas subetapas indicadas. "Base" significa todas as verificações já existentes (commit verde, plano §10.1).
 
-| Desde | Base |
-|---|---|
-| 1.1 | `pnpm install --frozen-lockfile` e `pnpm format:check` |
-| 1.2 | mais `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm build` |
-| 1.3 | mais o workflow do CI verde no PR (exige repositório remoto autorizado) |
-| 1.4 | mais `pnpm test:integration` (PostgreSQL real, exige Docker) |
-| 4.4 | mais `pnpm test:e2e` |
+| Desde | Base                                                                    |
+| ----- | ----------------------------------------------------------------------- |
+| 1.1   | `pnpm install --frozen-lockfile` e `pnpm format:check`                  |
+| 1.2   | mais `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm build`          |
+| 1.3   | mais o workflow do CI verde no PR (exige repositório remoto autorizado) |
+| 1.4   | mais `pnpm test:integration` (PostgreSQL real, exige Docker)            |
+| 4.4   | mais `pnpm test:e2e`                                                    |
 
 ## 2. Visão geral
 
-| Ordem | ID | Subetapa | Est. | Roteamento |
-|---|---|---|---|---|
-| 1 | 1.1 | Repositório e padrões | M | Sol medium -> Sonnet medium |
-| 2 | 1.2 | TypeScript, lint e testes | P | Sol medium -> Sonnet medium |
-| 3 | 1.3 | CI inicial | P | Luna medium -> Sonnet medium |
-| 4 | 1.4 | Banco local e migrations | M | Sonnet medium -> Sol medium |
-| 5 | 1.5 | Esqueleto de API e worker | G | Sonnet medium -> Sol medium |
-| 6 | 2.1a | Leitor iterativo de JSON | M | Sol high -> Sonnet high |
-| 7 | 2.1b | Tipos e validação estrutural | G | Sol high -> Sonnet high |
-| 8 | 2.1c | Topologia e referências | M | Sol high -> Sonnet high |
-| 9 | 2.2a | Execução das etapas | G | Sol high -> Sonnet high |
-| 10 | 2.2b | Estados e planejamento | M | Sol high -> Sonnet high |
-| 11 | 2.3a | Schema e constraints | M | Sonnet high -> Sol high |
-| 12 | 2.3b | Publicação e arquivamento | M | Sonnet high -> Sol high |
-| 13 | 2.4a | Disparo transacional | M | Sonnet high -> Sol high |
-| 14 | 2.4b | Captura, lease e fencing | G | Sonnet high -> Astra high |
-| 15 | 2.5a | Executor em `worker_thread` | M | Sonnet high -> Sol high |
-| 16 | 2.5b | Persistência de resultados | M | Sonnet high -> Sol high |
-| 17 | 2.5c | Worker e histórico | G | Sonnet high -> Sol high |
-| 18 | 2.6a | API: admissão, publicação e disparo | G | Sol high -> Sonnet high |
-| 19 | 2.6b | API: consulta e roteiro local | M | Sol medium -> Sonnet medium |
-| 20 | 3.1a | Spike de autenticação | M | Sonnet medium -> Sol medium |
-| 21 | 3.1b | Autenticação e sessão | G | Sonnet high -> Sol high |
-| 22 | 3.2 | Organização e autorização | G | Opus high -> Astra high |
-| 23 | 3.3 | Concorrência entre workers | M | Opus high -> Astra high |
-| 24 | 3.4a | Prova de retentativas e timeout | M | Sonnet high -> Sol high |
-| 25 | 3.4b | Reprocessamento | M | Sonnet high -> Sol high |
-| 26 | 3.5a | Retenção | M | Sonnet high -> Sol high |
-| 27 | 3.5b | Recuperação, limites, logs e runbook | M | Sonnet medium -> Sol medium |
-| 28 | 3.6a | API de rascunhos | M | Sol medium -> Sonnet high |
-| 29 | 3.6b | API de workflows | M | Sol medium -> Sonnet high |
-| 30 | 4.1 | Base do frontend | M | Sonnet medium -> Sol medium |
-| 31 | 4.2a | Lista e canvas | G | Sonnet high -> Sol medium |
-| 32 | 4.2b | Configuração e publicação | G | Sonnet high -> Sol medium |
-| 33 | 4.3 | Disparo e histórico | G | Sonnet medium -> Sol medium |
-| 34 | 4.4 | E2E do roteiro MVP | M | Sol medium -> Sonnet medium |
+| Ordem | ID   | Subetapa                             | Est. | Roteamento                   |
+| ----- | ---- | ------------------------------------ | ---- | ---------------------------- |
+| 1     | 1.1  | Repositório e padrões                | M    | Sol medium -> Sonnet medium  |
+| 2     | 1.2  | TypeScript, lint e testes            | P    | Sol medium -> Sonnet medium  |
+| 3     | 1.3  | CI inicial                           | P    | Luna medium -> Sonnet medium |
+| 4     | 1.4  | Banco local e migrations             | M    | Sonnet medium -> Sol medium  |
+| 5     | 1.5  | Esqueleto de API e worker            | G    | Sonnet medium -> Sol medium  |
+| 6     | 2.1a | Leitor iterativo de JSON             | M    | Sol high -> Sonnet high      |
+| 7     | 2.1b | Tipos e validação estrutural         | G    | Sol high -> Sonnet high      |
+| 8     | 2.1c | Topologia e referências              | M    | Sol high -> Sonnet high      |
+| 9     | 2.2a | Execução das etapas                  | G    | Sol high -> Sonnet high      |
+| 10    | 2.2b | Estados e planejamento               | M    | Sol high -> Sonnet high      |
+| 11    | 2.3a | Schema e constraints                 | M    | Sonnet high -> Sol high      |
+| 12    | 2.3b | Publicação e arquivamento            | M    | Sonnet high -> Sol high      |
+| 13    | 2.4a | Disparo transacional                 | M    | Sonnet high -> Sol high      |
+| 14    | 2.4b | Captura, lease e fencing             | G    | Sonnet high -> Astra high    |
+| 15    | 2.5a | Executor em `worker_thread`          | M    | Sonnet high -> Sol high      |
+| 16    | 2.5b | Persistência de resultados           | M    | Sonnet high -> Sol high      |
+| 17    | 2.5c | Worker e histórico                   | G    | Sonnet high -> Sol high      |
+| 18    | 2.6a | API: admissão, publicação e disparo  | G    | Sol high -> Sonnet high      |
+| 19    | 2.6b | API: consulta e roteiro local        | M    | Sol medium -> Sonnet medium  |
+| 20    | 3.1a | Spike de autenticação                | M    | Sonnet medium -> Sol medium  |
+| 21    | 3.1b | Autenticação e sessão                | G    | Sonnet high -> Sol high      |
+| 22    | 3.2  | Organização e autorização            | G    | Opus high -> Astra high      |
+| 23    | 3.3  | Concorrência entre workers           | M    | Opus high -> Astra high      |
+| 24    | 3.4a | Prova de retentativas e timeout      | M    | Sonnet high -> Sol high      |
+| 25    | 3.4b | Reprocessamento                      | M    | Sonnet high -> Sol high      |
+| 26    | 3.5a | Retenção                             | M    | Sonnet high -> Sol high      |
+| 27    | 3.5b | Recuperação, limites, logs e runbook | M    | Sonnet medium -> Sol medium  |
+| 28    | 3.6a | API de rascunhos                     | M    | Sol medium -> Sonnet high    |
+| 29    | 3.6b | API de workflows                     | M    | Sol medium -> Sonnet high    |
+| 30    | 4.1  | Base do frontend                     | M    | Sonnet medium -> Sol medium  |
+| 31    | 4.2a | Lista e canvas                       | G    | Sonnet high -> Sol medium    |
+| 32    | 4.2b | Configuração e publicação            | G    | Sonnet high -> Sol medium    |
+| 33    | 4.3  | Disparo e histórico                  | G    | Sonnet medium -> Sol medium  |
+| 34    | 4.4  | E2E do roteiro MVP                   | M    | Sol medium -> Sonnet medium  |
 
 Modelos: Sonnet 5.5, Opus 5.5, GPT-6.2 Sol, GPT-6.2 Astra e GPT-6 Luna. Astra `xhigh` ou Opus `xhigh` só para dúvida que continue aberta após uma rodada. Enquanto o Codex for dono de `packages/workflow-engine` (2.1a a 2.2b), o Claude não edita o pacote.
 
@@ -391,166 +391,166 @@ Cada regra aparece em uma única linha. "Implementa" lista onde o comportamento 
 
 ### G — formato do grafo
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| G01–G03 | 2.1b | 2.1b |
-| G04 | 2.1b, 2.2a | 2.1b, 2.2a |
-| G05 | 2.1b, 2.2b | 2.1b, 2.2b |
-| G06–G07 | 2.1b | 2.1b |
-| G08 | 2.1c, 2.2b | 2.1c, 2.2b |
-| G09 | 2.1c, 2.2b | 2.1c, 2.2b, 2.5c |
+| Regras  | Implementa | Testa            |
+| ------- | ---------- | ---------------- |
+| G01–G03 | 2.1b       | 2.1b             |
+| G04     | 2.1b, 2.2a | 2.1b, 2.2a       |
+| G05     | 2.1b, 2.2b | 2.1b, 2.2b       |
+| G06–G07 | 2.1b       | 2.1b             |
+| G08     | 2.1c, 2.2b | 2.1c, 2.2b       |
+| G09     | 2.1c, 2.2b | 2.1c, 2.2b, 2.5c |
 
 ### L — leitor de JSON
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| L01 | 2.1a, 2.3b, 2.6a, 3.6a | 2.1a, 2.3b, 2.6a, 3.6a |
-| L02 | 2.1a, 2.6a, 3.6a | 2.1a, 2.6a, 3.6a |
-| L03 | 2.1a, 2.6a | 2.1a, 2.6a, 4.3 |
-| L04 | 2.1a, 2.1b | 2.1a, 2.1b |
+| Regras | Implementa             | Testa                  |
+| ------ | ---------------------- | ---------------------- |
+| L01    | 2.1a, 2.3b, 2.6a, 3.6a | 2.1a, 2.3b, 2.6a, 3.6a |
+| L02    | 2.1a, 2.6a, 3.6a       | 2.1a, 2.6a, 3.6a       |
+| L03    | 2.1a, 2.6a             | 2.1a, 2.6a, 4.3        |
+| L04    | 2.1a, 2.1b             | 2.1a, 2.1b             |
 
 ### E — resposta e fases da validação
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| E01 | 2.1b, 2.6a | 2.1b, 2.6a |
-| E02 | 2.1b, 2.1c | 2.1b, 2.1c |
+| Regras | Implementa | Testa      |
+| ------ | ---------- | ---------- |
+| E01    | 2.1b, 2.6a | 2.1b, 2.6a |
+| E02    | 2.1b, 2.1c | 2.1b, 2.1c |
 
 ### V — validação do grafo
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| V01 | 2.1b | 2.1b |
-| V02 | 2.1b, 3.6a | 2.1b, 3.6a |
-| V03–V13 | 2.1b | 2.1b |
-| V14 | 2.1b, 3.6a | 2.1b, 3.6a |
-| V15 | 2.1b, 2.3b | 2.1b, 2.3b |
-| V16–V18 | 2.1b | 2.1b |
-| V19–V26 | 2.1c | 2.1c |
-| V27 | 2.1b | 2.1b |
-| V28 | 2.1b, 3.6a | 2.1b, 3.6a |
-| V29 | 2.1b, 3.6a | 2.1b, 2.2a, 3.6a |
+| Regras  | Implementa | Testa            |
+| ------- | ---------- | ---------------- |
+| V01     | 2.1b       | 2.1b             |
+| V02     | 2.1b, 3.6a | 2.1b, 3.6a       |
+| V03–V13 | 2.1b       | 2.1b             |
+| V14     | 2.1b, 3.6a | 2.1b, 3.6a       |
+| V15     | 2.1b, 2.3b | 2.1b, 2.3b       |
+| V16–V18 | 2.1b       | 2.1b             |
+| V19–V26 | 2.1c       | 2.1c             |
+| V27     | 2.1b       | 2.1b             |
+| V28     | 2.1b, 3.6a | 2.1b, 3.6a       |
+| V29     | 2.1b, 3.6a | 2.1b, 2.2a, 3.6a |
 
 ### C — condição
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| C01 | 2.1b, 2.2a | 2.1b, 2.2a |
-| C02–C03 | 2.2a | 2.2a |
-| C04 | 2.1c, 2.2a | 2.1c, 2.2a |
-| C05–C15 | 2.2a | 2.2a |
-| C16 | 2.1b | 2.1b |
-| C17 | 2.2a, 2.2b | 2.2a, 2.2b |
+| Regras  | Implementa | Testa      |
+| ------- | ---------- | ---------- |
+| C01     | 2.1b, 2.2a | 2.1b, 2.2a |
+| C02–C03 | 2.2a       | 2.2a       |
+| C04     | 2.1c, 2.2a | 2.1c, 2.2a |
+| C05–C15 | 2.2a       | 2.2a       |
+| C16     | 2.1b       | 2.1b       |
+| C17     | 2.2a, 2.2b | 2.2a, 2.2b |
 
 ### T — transformação
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| T01–T03 | 2.2a | 2.2a |
-| T04 | 2.2a, 2.5b | 2.2a, 2.5b |
-| T05 | 2.2a | 2.2a |
-| T06 | 2.2a | 2.2a, 3.5b |
-| T07–T08 | 2.2a | 2.2a |
-| T09 | 2.2a, 2.5a | 2.2a, 2.5a, 2.5c |
+| Regras  | Implementa | Testa            |
+| ------- | ---------- | ---------------- |
+| T01–T03 | 2.2a       | 2.2a             |
+| T04     | 2.2a, 2.5b | 2.2a, 2.5b       |
+| T05     | 2.2a       | 2.2a             |
+| T06     | 2.2a       | 2.2a, 3.5b       |
+| T07–T08 | 2.2a       | 2.2a             |
+| T09     | 2.2a, 2.5a | 2.2a, 2.5a, 2.5c |
 
 ### S — estados
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| S01–S02 | 2.2b, 2.4a | 2.2b, 2.4a |
-| S03–S04 | 2.4b | 2.4b |
-| S05 | 2.2b, 2.5b | 2.2b, 2.5b |
-| S06 | 2.2b, 2.5b | 2.2b, 2.5b, 3.4a |
-| S07 | 2.2b, 2.4b | 2.2b, 2.4b, 3.3 |
-| S08 | 2.2b, 2.4b, 2.5b | 2.2b, 2.4b, 2.5b, 3.4a |
-| S09 | 2.2b, 2.5b | 2.2b, 2.5b |
-| S10 | 2.2b, 2.4b, 2.5b | 2.2b, 2.4b, 2.5b, 3.4a |
-| S11 | 2.2b, 2.5b | 2.2b, 2.5b |
-| S12 | 2.2b, 2.4b, 2.5b | 2.2b, 2.4b, 2.5b, 3.4a |
-| S13 | 3.5a | 3.5a |
-| S14 | 2.2b | 2.2b |
-| S15 | 2.4a, 2.4b, 2.5b | 2.4a, 2.4b, 2.5b, 3.3, 3.4a |
+| Regras  | Implementa       | Testa                       |
+| ------- | ---------------- | --------------------------- |
+| S01–S02 | 2.2b, 2.4a       | 2.2b, 2.4a                  |
+| S03–S04 | 2.4b             | 2.4b                        |
+| S05     | 2.2b, 2.5b       | 2.2b, 2.5b                  |
+| S06     | 2.2b, 2.5b       | 2.2b, 2.5b, 3.4a            |
+| S07     | 2.2b, 2.4b       | 2.2b, 2.4b, 3.3             |
+| S08     | 2.2b, 2.4b, 2.5b | 2.2b, 2.4b, 2.5b, 3.4a      |
+| S09     | 2.2b, 2.5b       | 2.2b, 2.5b                  |
+| S10     | 2.2b, 2.4b, 2.5b | 2.2b, 2.4b, 2.5b, 3.4a      |
+| S11     | 2.2b, 2.5b       | 2.2b, 2.5b                  |
+| S12     | 2.2b, 2.4b, 2.5b | 2.2b, 2.4b, 2.5b, 3.4a      |
+| S13     | 3.5a             | 3.5a                        |
+| S14     | 2.2b             | 2.2b                        |
+| S15     | 2.4a, 2.4b, 2.5b | 2.4a, 2.4b, 2.5b, 3.3, 3.4a |
 
 ### J — jobs
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| J01 | 2.4a, 2.5b | 2.4a, 2.5b, 3.4a |
-| J02 | 2.4a | 2.4a |
-| J03 | 2.4b | 2.4b, 3.3 |
-| J04 | 2.4b | 2.4b |
-| J05 | 2.4b, 2.5c | 2.4b, 2.5c |
-| J06 | 2.4b | 2.4b, 3.3 |
-| J07 | 2.5b | 2.5b, 2.5c |
-| J08 | 2.4a | 2.4a, 3.3 |
-| J09 | 2.2b, 2.5b, 2.5c | 2.2b, 2.5b, 2.5c, 3.4a |
-| J10–J11 | 2.2b, 2.5b | 2.2b, 2.5b, 3.4a |
-| J12 | 2.5a, 2.5c | 2.5a, 2.5c, 3.4a |
-| J13 | 2.4b | 2.4b, 2.5c, 3.3, 3.5b |
-| J14 | 2.4b | 2.4b, 3.3 |
-| J15 | 2.2a, 2.2b | 2.2a, 2.2b |
-| J16 | 2.5a, 2.5c | 2.5a, 2.5c, 3.4a |
-| J17 | 2.5c | 2.5c, 3.4a |
+| Regras  | Implementa       | Testa                  |
+| ------- | ---------------- | ---------------------- |
+| J01     | 2.4a, 2.5b       | 2.4a, 2.5b, 3.4a       |
+| J02     | 2.4a             | 2.4a                   |
+| J03     | 2.4b             | 2.4b, 3.3              |
+| J04     | 2.4b             | 2.4b                   |
+| J05     | 2.4b, 2.5c       | 2.4b, 2.5c             |
+| J06     | 2.4b             | 2.4b, 3.3              |
+| J07     | 2.5b             | 2.5b, 2.5c             |
+| J08     | 2.4a             | 2.4a, 3.3              |
+| J09     | 2.2b, 2.5b, 2.5c | 2.2b, 2.5b, 2.5c, 3.4a |
+| J10–J11 | 2.2b, 2.5b       | 2.2b, 2.5b, 3.4a       |
+| J12     | 2.5a, 2.5c       | 2.5a, 2.5c, 3.4a       |
+| J13     | 2.4b             | 2.4b, 2.5c, 3.3, 3.5b  |
+| J14     | 2.4b             | 2.4b, 3.3              |
+| J15     | 2.2a, 2.2b       | 2.2a, 2.2b             |
+| J16     | 2.5a, 2.5c       | 2.5a, 2.5c, 3.4a       |
+| J17     | 2.5c             | 2.5c, 3.4a             |
 
 ### F — `fault_injection`
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| F01 | 2.5c, 2.6a | 2.5c, 2.6a |
-| F02 | 2.2a | 2.2a |
-| F03 | 2.5c | 2.5c, 3.4a |
-| F04 | 2.3b | 2.3b, 2.6a |
-| F05 | 2.4a, 2.6a | 2.4a, 2.6a |
-| F06 | 3.4b | 3.4b |
-| F07 | 2.2a, 2.5c | 2.2a, 2.5c, 3.4a |
-| F08 | 2.2b, 2.5c | 2.2b, 2.5c |
+| Regras | Implementa | Testa            |
+| ------ | ---------- | ---------------- |
+| F01    | 2.5c, 2.6a | 2.5c, 2.6a       |
+| F02    | 2.2a       | 2.2a             |
+| F03    | 2.5c       | 2.5c, 3.4a       |
+| F04    | 2.3b       | 2.3b, 2.6a       |
+| F05    | 2.4a, 2.6a | 2.4a, 2.6a       |
+| F06    | 3.4b       | 3.4b             |
+| F07    | 2.2a, 2.5c | 2.2a, 2.5c, 3.4a |
+| F08    | 2.2b, 2.5c | 2.2b, 2.5c       |
 
 ### P — versões, disparo e rascunho
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| P01 | 2.3b | 2.3b, 2.6a, 3.6b |
-| P02 | 2.3a, 2.3b | 2.3a, 2.3b, 3.6b |
-| P03 | 2.3b | 2.3b, 2.5c |
-| P04 | 2.4a, 2.5c | 2.4a, 2.5c |
-| P05 | 2.1b, 2.3b | 2.1b, 2.3b |
-| P06 | 2.4a | 2.4a |
-| P07 | 2.4a, 2.6a | 2.4a, 2.6a, 3.5b |
-| P08 | 2.1b, 2.3a, 3.6a | 2.1b, 2.3a, 3.6a |
-| P09 | 2.4a | 2.4a, 2.5c, 3.6b |
-| P10 | 2.1b, 2.4a | 2.1b, 2.4a, 2.6a |
-| P11 | 2.1b, 2.4a | 2.1b, 2.4a, 2.6a, 4.3 |
-| P12 | 2.4a, 2.6a | 2.4a, 2.6a |
-| P13 | 2.6a, 3.6a | 2.6a, 3.6a |
-| P14 | 2.1a, 2.6a | 2.1a, 2.6a |
-| P15 | 2.3b, 2.4a, 3.4b, 3.6a | 2.3b, 2.4a, 3.4b, 3.6a, 3.6b |
-| P16 | 2.4a | 2.4a |
-| P17 | 2.3b | 2.3b, 2.6a |
-| P18–P19 | 3.6a | 3.6a |
-| P20 | 2.1a, 2.6a, 3.6a | 2.1a, 2.6a, 3.6a |
-| P21 | 2.3b | 2.3b, 3.6b |
-| P22 | 2.6a, 3.2, 3.4b, 3.6a, 3.6b | 2.6a, 3.2, 3.4b, 3.6a, 3.6b |
+| Regras  | Implementa                  | Testa                        |
+| ------- | --------------------------- | ---------------------------- |
+| P01     | 2.3b                        | 2.3b, 2.6a, 3.6b             |
+| P02     | 2.3a, 2.3b                  | 2.3a, 2.3b, 3.6b             |
+| P03     | 2.3b                        | 2.3b, 2.5c                   |
+| P04     | 2.4a, 2.5c                  | 2.4a, 2.5c                   |
+| P05     | 2.1b, 2.3b                  | 2.1b, 2.3b                   |
+| P06     | 2.4a                        | 2.4a                         |
+| P07     | 2.4a, 2.6a                  | 2.4a, 2.6a, 3.5b             |
+| P08     | 2.1b, 2.3a, 3.6a            | 2.1b, 2.3a, 3.6a             |
+| P09     | 2.4a                        | 2.4a, 2.5c, 3.6b             |
+| P10     | 2.1b, 2.4a                  | 2.1b, 2.4a, 2.6a             |
+| P11     | 2.1b, 2.4a                  | 2.1b, 2.4a, 2.6a, 4.3        |
+| P12     | 2.4a, 2.6a                  | 2.4a, 2.6a                   |
+| P13     | 2.6a, 3.6a                  | 2.6a, 3.6a                   |
+| P14     | 2.1a, 2.6a                  | 2.1a, 2.6a                   |
+| P15     | 2.3b, 2.4a, 3.4b, 3.6a      | 2.3b, 2.4a, 3.4b, 3.6a, 3.6b |
+| P16     | 2.4a                        | 2.4a                         |
+| P17     | 2.3b                        | 2.3b, 2.6a                   |
+| P18–P19 | 3.6a                        | 3.6a                         |
+| P20     | 2.1a, 2.6a, 3.6a            | 2.1a, 2.6a, 3.6a             |
+| P21     | 2.3b                        | 2.3b, 3.6b                   |
+| P22     | 2.6a, 3.2, 3.4b, 3.6a, 3.6b | 2.6a, 3.2, 3.4b, 3.6a, 3.6b  |
 
 ### R — reprocessamento e retenção
 
-| Regras | Implementa | Testa |
-|---|---|---|
-| R01–R05 | 3.4b | 3.4b |
-| R06 | 3.5a | 3.5a |
-| R07 | 3.4b | 3.4b |
-| R08 | 3.4b, 3.5a | 3.4b (lado do reprocessamento, com fixture que apaga a origem entre os comandos), 3.5a (as duas ordens, com a retenção real) |
+| Regras  | Implementa | Testa                                                                                                                        |
+| ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| R01–R05 | 3.4b       | 3.4b                                                                                                                         |
+| R06     | 3.5a       | 3.5a                                                                                                                         |
+| R07     | 3.4b       | 3.4b                                                                                                                         |
+| R08     | 3.4b, 3.5a | 3.4b (lado do reprocessamento, com fixture que apaga a origem entre os comandos), 3.5a (as duas ordens, com a retenção real) |
 
 ### X — exemplos de ponta a ponta
 
-| Regras | Implementa | Testa |
-|---|---|---|
+| Regras  | Implementa | Testa                 |
+| ------- | ---------- | --------------------- |
 | X01–X02 | 2.2b, 2.5c | 2.2b, 2.5c, 2.6b, 4.4 |
-| X03–X04 | 2.5c | 2.5c, 3.4a, 4.4 |
-| X05 | 2.1c | 2.1c, 2.6a |
-| X06 | 2.5c | 2.5c, 2.6b |
-| X07 | 2.5c, 3.4b | 2.5c, 3.4b |
-| X08 | 3.4b | 3.4b, 4.4 |
-| X09 | 3.3 | 3.3 |
+| X03–X04 | 2.5c       | 2.5c, 3.4a, 4.4       |
+| X05     | 2.1c       | 2.1c, 2.6a            |
+| X06     | 2.5c       | 2.5c, 2.6b            |
+| X07     | 2.5c, 3.4b | 2.5c, 3.4b            |
+| X08     | 3.4b       | 3.4b, 4.4             |
+| X09     | 3.3        | 3.3                   |
 
 ## 5. Mudanças incorporadas ao plano (v0.5)
 
@@ -558,17 +558,17 @@ São ajustes de divisão, roteamento e distribuição, sem reabrir decisões apr
 
 ### Divisões
 
-| Plano | Proposta | Motivo |
-|---|---|---|
-| 2.1 | 2.1a, 2.1b, 2.1c | A 0.2 acrescentou o leitor de tokens (L01–L04) e a validação tem 29 regras: três módulos coesos, cada um grande o bastante para uma sessão. |
-| 2.2 | 2.2a, 2.2b | Semântica das etapas (C, T, F) e máquina de estados (S, J) são módulos separados, com muitos casos de teste. |
-| 2.3 | 2.3a, 2.3b | Schema com dois formatos de armazenamento separado das operações com trava e ordem de SQL (P15, P21). |
-| 2.4 | 2.4a, 2.4b | Disparo transacional e protocolo de lease têm cenários de concorrência próprios. |
-| 2.5 | 2.5a, 2.5b, 2.5c | O executor em `worker_thread` é testável sem banco; a persistência de todos os resultados (agora com retentativa) e o loop do worker são módulos distintos, grandes demais juntos. |
-| 2.6 | 2.6a, 2.6b | Admissão HTTP (parser próprio, ordem de erros, P22) é sensível; consulta, OpenAPI e roteiro formam outro PR. |
-| 3.4 | 3.4a, 3.4b | A persistência de retentativa sobe para a 2.5b e a 2.5c; a 3.4a prova o comportamento sob tempo real e falhas, e o reprocessamento (API, isolamento e travas) fica na 3.4b. |
-| 3.5 | 3.5a, 3.5b | A retenção ganhou protocolo concorrente (R08), distinto de recuperação, logs e runbook. |
-| 3.6 | 3.6a, 3.6b | As regras do rascunho (P18–P20, texto preservado) somadas a CRUD, publicação e isolamento passam de uma sessão. |
+| Plano | Proposta         | Motivo                                                                                                                                                                             |
+| ----- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1   | 2.1a, 2.1b, 2.1c | A 0.2 acrescentou o leitor de tokens (L01–L04) e a validação tem 29 regras: três módulos coesos, cada um grande o bastante para uma sessão.                                        |
+| 2.2   | 2.2a, 2.2b       | Semântica das etapas (C, T, F) e máquina de estados (S, J) são módulos separados, com muitos casos de teste.                                                                       |
+| 2.3   | 2.3a, 2.3b       | Schema com dois formatos de armazenamento separado das operações com trava e ordem de SQL (P15, P21).                                                                              |
+| 2.4   | 2.4a, 2.4b       | Disparo transacional e protocolo de lease têm cenários de concorrência próprios.                                                                                                   |
+| 2.5   | 2.5a, 2.5b, 2.5c | O executor em `worker_thread` é testável sem banco; a persistência de todos os resultados (agora com retentativa) e o loop do worker são módulos distintos, grandes demais juntos. |
+| 2.6   | 2.6a, 2.6b       | Admissão HTTP (parser próprio, ordem de erros, P22) é sensível; consulta, OpenAPI e roteiro formam outro PR.                                                                       |
+| 3.4   | 3.4a, 3.4b       | A persistência de retentativa sobe para a 2.5b e a 2.5c; a 3.4a prova o comportamento sob tempo real e falhas, e o reprocessamento (API, isolamento e travas) fica na 3.4b.        |
+| 3.5   | 3.5a, 3.5b       | A retenção ganhou protocolo concorrente (R08), distinto de recuperação, logs e runbook.                                                                                            |
+| 3.6   | 3.6a, 3.6b       | As regras do rascunho (P18–P20, texto preservado) somadas a CRUD, publicação e isolamento passam de uma sessão.                                                                    |
 
 1.1 a 1.5, 3.1a a 3.3 e 4.1 a 4.4 mantêm a divisão. As subetapas **G** (1.5, 2.1b, 2.2a, 2.4b, 2.5c, 2.6a, 3.1b, 3.2, 4.2a, 4.2b e 4.3) estão no limite: se a ordem de trabalho estimar um módulo a mais ou bem mais que 10 arquivos, o tech lead divide antes de despachar (plano §10.1).
 
@@ -591,11 +591,11 @@ São ajustes de divisão, roteamento e distribuição, sem reabrir decisões apr
 
 ### Ajustes de roteamento (critérios da §10.2)
 
-| ID | Plano | Proposta | Motivo |
-|---|---|---|---|
-| 2.4a | Sonnet high -> Astra high (como 2.4) | Sonnet high -> Sol high | Astra fica na parte de lease e fencing (2.4b), poupando cota. |
-| 2.6a | Sol medium -> Sonnet medium (como 2.6) | Sol high -> Sonnet high | Segurança na admissão do corpo e na restrição local. Revisão cruzada: o Codex implementa e o Claude revisa, ambos em `high`. |
-| 2.6b | Sol medium -> Sonnet medium (como 2.6) | Sol medium -> Sonnet medium | Sem mudança: consulta e roteiro com contrato claro. Revisão cruzada: o Codex implementa e o Claude revisa. |
-| 3.5a | Sonnet medium -> Sol medium (como 3.5) | Sonnet high -> Sol high | Concorrência entre retenção e reprocessamento. |
+| ID   | Plano                                  | Proposta                    | Motivo                                                                                                                       |
+| ---- | -------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 2.4a | Sonnet high -> Astra high (como 2.4)   | Sonnet high -> Sol high     | Astra fica na parte de lease e fencing (2.4b), poupando cota.                                                                |
+| 2.6a | Sol medium -> Sonnet medium (como 2.6) | Sol high -> Sonnet high     | Segurança na admissão do corpo e na restrição local. Revisão cruzada: o Codex implementa e o Claude revisa, ambos em `high`. |
+| 2.6b | Sol medium -> Sonnet medium (como 2.6) | Sol medium -> Sonnet medium | Sem mudança: consulta e roteiro com contrato claro. Revisão cruzada: o Codex implementa e o Claude revisa.                   |
+| 3.5a | Sonnet medium -> Sol medium (como 3.5) | Sonnet high -> Sol high     | Concorrência entre retenção e reprocessamento.                                                                               |
 
 As demais partes herdam o roteamento da subetapa de origem.

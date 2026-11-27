@@ -17,9 +17,9 @@ Implementar a fila no próprio PostgreSQL, sem biblioteca de fila ([regras de jo
 - execução, etapas e primeiro job na mesma transação (ENG-J02); resultado, estados e job sucessor também (ENG-J07);
 - lease de 30 s, `lease_token` novo a cada captura e heartbeat (ENG-J04, ENG-J05);
 - fencing (ENG-J06; [plano §4.4](../../plano%20Flow.txt)): **heartbeat, conclusão, retentativa e falha** só têm efeito se, numa transação que trava a linha do job (`SELECT ... FOR UPDATE`), as três condições valerem sob essa trava; senão, nada é gravado (ENG-J17):
-	1. o job está `running`;
-	2. o `lease_token` é o mesmo da captura;
-	3. `locked_until` é estritamente maior que `clock_timestamp()`, lido **depois** da trava (`now()` não serve, porque é o horário de início da transação);
+    1.  o job está `running`;
+    2.  o `lease_token` é o mesmo da captura;
+    3.  `locked_until` é estritamente maior que `clock_timestamp()`, lido **depois** da trava (`now()` não serve, porque é o horário de início da transação);
 - cada etapa roda em um `worker_thread`; o loop principal cuida de heartbeat, timeout de 10 s e gravação (ENG-J12, ENG-J16).
 
 Retentativas, backoff e retomada seguem ENG-J09 a ENG-J11, ENG-J13 e ENG-J14.
