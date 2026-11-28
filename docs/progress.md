@@ -234,3 +234,23 @@
 - Pendências, riscos e limitações: bloco F e sua evidência no HEAD final, conferência manual do EditorConfig pelo Rodrigo, inspeção independente e aprovação. A checagem de higiene cobre padrões conhecidos e tem os limites registrados na nota técnica. Publicação, secret scanning, push protection e 1.3 dependem de autorização remota.
 - Próxima ação recomendada: após o commit final, executar o bloco F e anexar o resultado com o hash ao `worker_done`. O tech lead encaminha a inspeção e o Rodrigo confere a configuração do editor.
 - Estado: em andamento.
+
+### Inspeção da 1.1 — correção 1 de 2
+
+- Data: 27/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.1, achados R11-01 a R11-09.
+- Branch e commit: `etapa/1.1-repositorio-e-padroes`, base verificada `eaac40aac72cf1daf63625e913c62b13185efc3b`.
+- Objetivo e critérios de aceitação: corrigir os nove achados aceitos pelo tech lead. A prova final usa instalação congelada e checagem de formatação com a entrada padrão fechada no clone do novo HEAD. Um arquivo rastreado fora do padrão precisa ser reprovado.
+- Alterações realizadas: checagem e escrita de formatação a partir do índice, nomes de autor e committer na higiene, detecção de NUL e BOM UTF-16 em arquivos não binários, padrões de chave privada e token com casos novos, exclusões locais em qualquer profundidade e guias atualizados.
+- Arquivos relevantes: `scripts/format-check.sh`, `scripts/check-hygiene.sh`, `scripts/check-hygiene-test.sh`, `package.json`, `.gitignore`, `AGENTS.md`, `CLAUDE.md`, `README.md` e a nota final da [ordem 1.1](work-orders/1.1.md).
+- Decisões e ADRs: a inspeção de Claude Sonnet 5.5 medium retornou REVISE e os nove achados foram aceitos pelo tech lead. A ordem original recebeu somente uma nota final. Sem alteração de ADR ou dependência.
+- Documento técnico: [1.1 — Repositório e padrões](technical/1.1-repositorio-e-padroes.md).
+- Worker e revisor: a ordem pede Codex GPT-6.2 Sol medium para o worker. O processo e o despacho desta rodada não informaram o modelo e o esforço observados de forma verificável. Revisor Claude Code Sonnet 5.5 medium, conforme o despacho. Nova inspeção pendente.
+- Comandos de validação e resultados reais antes do commit de correção:
+    - `bash -n` nos três scripts saiu com 0. O autoteste revisado expôs as lacunas no script anterior e saiu com 0 após as correções, com 29 casos e `autoteste: ok`. A fixture usa nome de arquivo válido no Windows e força a adição dos arquivos locais para isolar as regras de ignore da máquina.
+    - `pnpm install --frozen-lockfile` saiu com 0. `pnpm format` com caminhos explícitos e `pnpm format:check < /dev/null` sobre o índice preparado saíram com 0.
+    - `git diff --cached --check` saiu com 0. `git check-ignore --no-index -v` confirmou as duas exclusões aninhadas da regra local.
+- Último commit verde antes da correção: `eaac40aac72cf1daf63625e913c62b13185efc3b`.
+- Pendências, riscos e limitações: o bloco F revisado tem evidência fora do commit, vinculada ao novo HEAD. A formatação exige que a árvore de trabalho coincida com o índice. Ficam pendentes nova inspeção, conferência manual do EditorConfig e aprovação.
+- Próxima ação recomendada: rodar C, D e F e encaminhar as evidências ao tech lead para nova inspeção.
+- Estado: em andamento.

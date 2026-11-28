@@ -55,18 +55,25 @@ Fontes: [plano §9](plano%20Flow.txt) e [ADR 0008](docs/adr/0008-convencoes.md).
 
 ## Comandos de prova
 
-Rode na raiz do projeto. Para a checagem completa de formatação na 1.1, use o bloco G da [ordem de trabalho](docs/work-orders/1.1.md) no Git Bash. As verificações futuras entram nas subetapas indicadas.
+Rode na raiz do projeto. No Windows, use o Git Bash para a higiene e a formatação. As verificações futuras entram nas subetapas indicadas.
 
 | Verificação | Comando                          | Passa a existir |
 | ----------- | -------------------------------- | --------------- |
 | Instalação  | `pnpm install --frozen-lockfile` | 1.1             |
-| Formatação  | `pnpm format:check <arquivos>`   | 1.1             |
+| Formatação  | `pnpm format:check [arquivos]`   | 1.1             |
 | Lint        | `pnpm lint` (futuro)             | 1.2             |
 | Tipos       | `pnpm typecheck` (futuro)        | 1.2             |
 | Testes      | `pnpm test` (futuro)             | 1.2             |
 | Build       | `pnpm build` (futuro)            | 1.2             |
 | Integração  | `pnpm test:integration` (futuro) | 1.4             |
 | E2E         | `pnpm test:e2e` (futuro)         | 4.4             |
+
+## Higiene do Git
+
+- Configure o endereço `noreply` aprovado só neste repositório. Nunca imprima endereços de e-mail.
+- Antes de cada commit, após `git add`, rode `bash scripts/check-hygiene.sh` com `index`, `identity` e `message <arquivo>`, nesta ordem. Só prossiga se os três saírem com 0.
+- Após cada commit e antes de qualquer push autorizado, rode o subcomando `history`. Pare se o código for diferente de 0.
+- Rode `pnpm format:check` para conferir todos os arquivos do índice ou passe caminhos explícitos. Adicione todas as alterações ao índice antes de rodar a formatação.
 
 ## Definition of Done
 

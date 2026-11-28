@@ -9,8 +9,8 @@ coverage/
 .env
 .env.*
 !.env.example
-.claude/settings.local.json
-.claude/skills/
+**/.claude/settings.local.json
+**/.claude/skills/
 
 Thumbs.db
 .DS_Store

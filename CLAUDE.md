@@ -1,6 +1,6 @@
 # CLAUDE.md — FlowOps
 
-Use as regras comuns, convenções de Git e comandos de prova do `AGENTS.md`, importado abaixo. As instruções específicas do Claude Code estão neste arquivo.
+Use as regras comuns, convenções de Git e comandos de prova do `AGENTS.md`, importado abaixo. Evite duplicar essas regras aqui, para que as duas cópias não divirjam. A seção "Específico do Codex" não vale para o Claude Code.
 
 @AGENTS.md
 

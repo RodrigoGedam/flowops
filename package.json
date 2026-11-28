@@ -5,8 +5,8 @@
 	},
 	"packageManager": "pnpm@12.21.0",
 	"scripts": {
-		"format": "prettier --write --ignore-unknown",
-		"format:check": "prettier --check --ignore-unknown"
+		"format": "bash scripts/format-check.sh --write",
+		"format:check": "bash scripts/format-check.sh"
 	},
 	"devDependencies": {
 		"prettier": "3.10.0"

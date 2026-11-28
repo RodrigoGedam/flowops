@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checagem de higiene do repositório: segredos, e-mails, identidade e caminhos proibidos.
+# Checagem de higiene: segredos, e-mails, identidade, codificação e caminhos proibidos.
 # Saída: 0 = limpo; 1 = achou ocorrência; 2 = a ferramenta falhou.
 # Cada achado é impresso como "<categoria> <local>", nunca com o valor encontrado.
 set -euo pipefail
@@ -8,7 +8,7 @@ export LC_ALL=C
 
 NOREPLY='79314470+RodrigoGedam@users.noreply.github.com'
 # Uma única lista de segredos, usada em conteúdos, nomes de arquivos e mensagens.
-SECRET_RE='(-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,})'
+SECRET_RE='(-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|(^|[^[:alnum:]])sk-[A-Za-z0-9_-]{20,})'
 EMAIL_RE='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 # Só estes endereços podem aparecer. Ampliar a lista depende da revisão do Rodrigo.
 ALLOWED_RE='^(79314470\+RodrigoGedam@users\.noreply\.github\.com|noreply@anthropic\.com|noreply@openai\.com|[^@]+@(example\.(com|org|net)|localhost|([A-Za-z0-9-]+\.)+(test|invalid)))$'
@@ -119,7 +119,7 @@ is_forbidden() {
 	local path="/${1,,}"
 	# Arquivos locais do agente, em qualquer caixa de letra.
 	case "$path" in
-		/.claude/skills | /.claude/skills/* | /.claude/settings.local.json) return 0 ;;
+		*/.claude/skills | */.claude/skills/* | */.claude/settings.local.json) return 0 ;;
 	esac
 	# .env e .env.* em qualquer pasta; o modelo .env.example é a única exceção.
 	path="${path%/.env.example}"
@@ -127,6 +127,19 @@ is_forbidden() {
 		*/.env/* | */.env.*/*) return 0 ;;
 	esac
 	return 1
+}
+
+check_encoding() {
+	local path="$1" prefix data
+	local -a attribute
+	# Texto UTF-16 ou com NUL pode esconder valores da busca por bytes de texto.
+	IFS= read -r -N 2 prefix <"$tmp/blob" || :
+	if [[ "$prefix" == $'\xff\xfe' || "$prefix" == $'\xfe\xff' ]] || IFS= read -r -d '' data <"$tmp/blob"; then
+		# A exceção vem do índice: o atributo binary desativa text explicitamente.
+		git check-attr --cached -z text -- "$path" >"$tmp/attribute" || fail 'git check-attr'
+		mapfile -d '' -t attribute <"$tmp/attribute"
+		[ "${attribute[2]}" = unset ] || report encoding "$where"
+	fi
 }
 
 check_index() {
@@ -147,6 +160,7 @@ check_index() {
 		fi
 		# Lê o objeto do índice, não o arquivo da pasta: é ele que vai para o commit.
 		git cat-file blob "$oid" >"$tmp/blob" || fail 'git cat-file'
+		check_encoding "$path"
 		scan_text "$tmp/blob" "$where"
 	done 3<"$tmp/entries"
 	# "git status" também mostra os não rastreados: o nome deles precisa passar aqui antes.
@@ -170,6 +184,9 @@ check_identity() {
 			*"<$NOREPLY> "*) ;;
 			*) report email "$var" ;;
 		esac
+		# O nome pode carregar dados mesmo quando o endereço do Git confere.
+		printf '%s\n' "${ident% <*}" >"$tmp/name" || fail 'arquivo temporário'
+		scan_text "$tmp/name" "$var"
 	done
 }
 
@@ -194,6 +211,8 @@ check_history() {
 		if search "$tmp/other" -avxF -e "$NOREPLY" -- "$tmp/idents"; then
 			report email "$hash"
 		fi
+		"${git_log[@]}" -1 --format='%an%n%cn' "$hash" >"$tmp/name" || fail 'git log'
+		scan_text "$tmp/name" "$hash"
 	done 3<"$tmp/hashes"
 	# Todo nome que já existiu, com o ID do objeto; apagar depois não tira do histórico.
 	"${git_log[@]}" --all --diff-merges=separate --no-renames --raw --no-abbrev -z --format= >"$tmp/raw" || fail 'git log'
