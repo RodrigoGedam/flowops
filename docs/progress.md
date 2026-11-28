@@ -254,3 +254,5 @@
 - Pendências, riscos e limitações: o bloco F revisado tem evidência fora do commit, vinculada ao novo HEAD. A formatação exige que a árvore de trabalho coincida com o índice. Ficam pendentes nova inspeção, conferência manual do EditorConfig e aprovação.
 - Próxima ação recomendada: rodar C, D e F e encaminhar as evidências ao tech lead para nova inspeção.
 - Estado: em andamento.
+
+- Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
