@@ -1,8 +1,6 @@
 # CLAUDE.md — FlowOps
 
-Rascunho da subetapa 0.4, finalizado na 1.1.
-
-As regras comuns (propósito, documentos, regras de trabalho, convenções, comandos de prova, Definition of Done, handoff e o que não fazer) estão no `AGENTS.md`, importado abaixo. Não as copie para cá: duas cópias acabam divergindo. A seção "Específico do Codex" não vale para o Claude Code.
+Use as regras comuns, convenções de Git e comandos de prova do `AGENTS.md`, importado abaixo. As instruções específicas do Claude Code estão neste arquivo.
 
 @AGENTS.md
 

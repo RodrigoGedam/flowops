@@ -210,3 +210,27 @@
     - Sem autorização para o repositório remoto, a 1.3 fica bloqueada.
 - Próxima ação recomendada: o tech lead despacha a 1.1 conforme a ordem (inspeção cobrindo as mudanças da rodada 5) e aplica no plano as mudanças propostas na seção 5 do backlog.
 - Estado: concluído e validado, com a ressalva de que os 3 achados da rodada 5 foram aplicados sem nova revisão independente, por decisão do Rodrigo; a cobertura fica para a inspeção da 1.1.
+
+## 1.1 — Repositório e padrões
+
+- Data: 27/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.1.
+- Branch e commit: `etapa/1.1-repositorio-e-padroes` em `cc171fd3a5dab4cc25f3aa7a9ed6a67c89603abe` antes do commit final. Raiz de `main` em `32396996e08d7244aa8e987db7c3c51fd756b948`.
+- Objetivo e critérios de aceitação: bootstrap local, workspace com versões fixadas, higiene antes e depois de cada commit, padrão de formatação e documentação de retomada. A prova em checkout limpo fica vinculada ao HEAD final no Orca, conforme a [ordem 1.1](work-orders/1.1.md).
+- Alterações realizadas: Git inicializado em `main` e autor configurado no repositório. Workspace privado e lockfile em `5b363fadc67360c94c7b7229bff59207d9b826a8`. Formatação de dez documentos aprovados em `d20acfc0843a8a76f3205cf292489a9aa27c6ecc`. Configuração do Prettier e scripts em `cc171fd3a5dab4cc25f3aa7a9ed6a67c89603abe`, incluindo a normalização das aspas do YAML do workspace.
+- Arquivos relevantes: `.gitignore`, `.gitattributes`, `.editorconfig`, `scripts/check-hygiene.sh`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `.prettierrc.json`, `.prettierignore`, `AGENTS.md`, `CLAUDE.md`, `README.md` e `docs/technical/`.
+- Decisões e ADRs: P1 a P4 da ordem aplicadas, sem alteração de conteúdo nos ADRs. Prettier 3.10.0 fixado conforme a documentação oficial. O script de higiene foi extraído da ordem e o `.editorconfig` conferido com o plano §9. A autorização cobre a execução local.
+- Documento técnico: [1.1 — Repositório e padrões](technical/1.1-repositorio-e-padroes.md), listado no [índice técnico](technical/README.md).
+- Worker e revisor: pedido Codex GPT-6.2 Sol medium, observado no processo `-m gpt-6.2-sol` e `model_reasoning_effort=medium`. Revisor pedido Claude Code Sonnet 5.5 medium, observação pendente.
+- Comandos de validação e resultados reais antes do commit final:
+    - `bash -n scripts/check-hygiene.sh`: código 0. Bloco E: código 0, 18 casos aprovados e resumo `autoteste: ok`.
+    - Bloco A: `index` saiu com 0. Os 22 arquivos iniciais estavam em LF no índice e na pasta. As duas regras locais de `.claude/` apareceram em `git check-ignore -v`.
+    - Blocos C e D: nos quatro commits anteriores, `index`, `identity`, `message` e `history` saíram com 0 e sem achados. A primeira tentativa de localizar o bloco C por um trecho compartilhado com o autoteste parou antes de executar o bloco e foi repetida com um trecho exclusivo.
+    - `pnpm install`: código 0, Prettier 3.10.0 instalado como dependência de desenvolvimento. Bloco B: Node 24.21.0, pnpm 12.21.0, instalação congelada com código 0. `index` e `history` passaram antes das listagens. A raiz de `main` contém `.editorconfig` e o script. Os 28 arquivos rastreados exibiram LF no índice e na pasta.
+    - Bloco G: código 123 na primeira execução, com dez documentos aprovados e o YAML do workspace fora do padrão. Os diffs de cada documento foram conferidos quanto a texto, links, IDs e blocos de código. O bloco G saiu com 0 após formatar, na criação dos scripts e no passo 10 antes deste registro. A primeira checagem com o handoff no índice também saiu com 123, só em `docs/progress.md`, e bloqueou o commit até a formatação.
+    - A leitura inicial ampla do handoff exibiu endereços permitidos no retorno da ferramenta. Leituras seguintes ocultaram os valores.
+    - A revisão automática de permissões interrompeu a primeira tentativa do passo final por limite de uso, antes de o comando executar. Na retomada, a branch e o HEAD correspondiam ao handoff, sem remote. `history`, `index` e `identity` saíram com 0, e as alterações pendentes correspondiam aos arquivos do passo 10.
+- Último commit verde: `cc171fd3a5dab4cc25f3aa7a9ed6a67c89603abe`, antes do commit final.
+- Pendências, riscos e limitações: bloco F e sua evidência no HEAD final, conferência manual do EditorConfig pelo Rodrigo, inspeção independente e aprovação. A checagem de higiene cobre padrões conhecidos e tem os limites registrados na nota técnica. Publicação, secret scanning, push protection e 1.3 dependem de autorização remota.
+- Próxima ação recomendada: após o commit final, executar o bloco F e anexar o resultado com o hash ao `worker_done`. O tech lead encaminha a inspeção e o Rodrigo confere a configuração do editor.
+- Estado: em andamento.

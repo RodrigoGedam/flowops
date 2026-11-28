@@ -1,6 +1,6 @@
 # AGENTS.md — FlowOps
 
-Rascunho da subetapa 0.4, finalizado na 1.1. Instruções comuns a todos os agentes; o Claude Code as importa pelo [`CLAUDE.md`](CLAUDE.md).
+Instruções comuns a todos os agentes. O Claude Code as importa pelo [`CLAUDE.md`](CLAUDE.md).
 
 ## Propósito
 
@@ -18,6 +18,7 @@ FlowOps é uma plataforma multi-tenant de automação de workflows, com motor de
 | [`docs/work-orders/`](docs/work-orders/)                           | Ordem de trabalho de cada subetapa                              |
 | [`docs/adr/`](docs/adr/README.md)                                  | Decisões de arquitetura                                         |
 | [`docs/architecture/c4.md`](docs/architecture/c4.md)               | Diagramas C4                                                    |
+| [`docs/technical/`](docs/technical/README.md)                      | Decisões e verificações de cada implementação                   |
 | [`docs/progress.md`](docs/progress.md)                             | Estado real e handoff                                           |
 
 Em conflito entre documentos, não escolha sozinho: pergunte ao tech lead ou ao Rodrigo. Decisões aprovadas não são reabertas sem pedido.
@@ -31,7 +32,7 @@ Em conflito entre documentos, não escolha sozinho: pergunte ao tech lead ou ao 
 ## Regras de trabalho
 
 - Uma subetapa por vez, só com a ordem de trabalho aprovada pelo Rodrigo.
-- Uma branch por subetapa: `etapa/<id>-<slug>`; um PR por subetapa, com o ID no título.
+- Use a branch `etapa/<id>-<slug>`. Quando autorizado, abra um PR por subetapa, com o ID no título.
 - Cada arquivo tem um único dono por vez. Edite só os arquivos da sua ordem; precisando de outro, pergunte.
 - Na etapa 0 não há Git: um agente por vez, direto na pasta. A 1.1 segue o bootstrap da ordem dela, sem worktree.
 - A partir da 1.2, cada worker trabalha no próprio worktree, na branch da subetapa ([plano §10.1 e §11](plano%20Flow.txt)).
@@ -45,7 +46,7 @@ Em conflito entre documentos, não escolha sozinho: pergunte ao tech lead ou ao 
 Fontes: [plano §9](plano%20Flow.txt) e [ADR 0008](docs/adr/0008-convencoes.md).
 
 - Código, nomes e commits em inglês; documentação, ADRs e comentários didáticos em português.
-- Conventional Commits.
+- Use Conventional Commits em inglês, como `chore: add pnpm workspace and pin tool versions`.
 - Comentários didáticos, para júnior, nos pontos importantes (regra de negócio, invariante, concorrência, segurança, decisão não óbvia, algoritmo): curtos, dizem o que o trecho faz e por quê. Comentário desatualizado é defeito.
 - Subetapa que altera código entrega `docs/technical/<id>-<slug>.md`, para plenos e sêniores, listado em `docs/technical/README.md`.
 - Formatação por `.editorconfig` e Prettier: tab com largura 4, LF, UTF-8, newline final; YAML com 4 espaços.
@@ -54,18 +55,18 @@ Fontes: [plano §9](plano%20Flow.txt) e [ADR 0008](docs/adr/0008-convencoes.md).
 
 ## Comandos de prova
 
-Placeholders: **a definir na 1.1**. Não os cite como executados antes de existirem.
+Rode na raiz do projeto. Para a checagem completa de formatação na 1.1, use o bloco G da [ordem de trabalho](docs/work-orders/1.1.md) no Git Bash. As verificações futuras entram nas subetapas indicadas.
 
-| Verificação | Comando                                             | Passa a existir |
-| ----------- | --------------------------------------------------- | --------------- |
-| Instalação  | `pnpm install --frozen-lockfile` (a definir na 1.1) | 1.1             |
-| Formatação  | `pnpm format:check` (a definir na 1.1)              | 1.1             |
-| Lint        | `pnpm lint` (a definir na 1.1)                      | 1.2             |
-| Tipos       | `pnpm typecheck` (a definir na 1.1)                 | 1.2             |
-| Testes      | `pnpm test` (a definir na 1.1)                      | 1.2             |
-| Build       | `pnpm build` (a definir na 1.1)                     | 1.2             |
-| Integração  | `pnpm test:integration` (a definir na 1.1)          | 1.4             |
-| E2E         | `pnpm test:e2e` (a definir na 1.1)                  | 4.4             |
+| Verificação | Comando                          | Passa a existir |
+| ----------- | -------------------------------- | --------------- |
+| Instalação  | `pnpm install --frozen-lockfile` | 1.1             |
+| Formatação  | `pnpm format:check <arquivos>`   | 1.1             |
+| Lint        | `pnpm lint` (futuro)             | 1.2             |
+| Tipos       | `pnpm typecheck` (futuro)        | 1.2             |
+| Testes      | `pnpm test` (futuro)             | 1.2             |
+| Build       | `pnpm build` (futuro)            | 1.2             |
+| Integração  | `pnpm test:integration` (futuro) | 1.4             |
+| E2E         | `pnpm test:e2e` (futuro)         | 4.4             |
 
 ## Definition of Done
 
