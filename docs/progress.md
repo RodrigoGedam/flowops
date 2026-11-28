@@ -335,3 +335,13 @@
 - Pendências, riscos e limitações: a checagem de tipos de `vitest.config.ts` depende da futura inclusão dos tipos do Node.js. A rodada aguarda a decisão do Rodrigo.
 - Próxima ação recomendada: encaminhar o hash e os resultados da última rodada ao Rodrigo para validação e decisão.
 - Estado: em andamento.
+
+### 1.2 — Registro do tech lead após a rodada 2 (28/11/2026)
+
+- HEAD da rodada 2: `3634a0c`. O worker atingiu o limite de uso do Codex depois do commit e antes do `worker_done`, então o relatório de conclusão do Orca não existe para esta rodada.
+- Evidências obtidas pelo tech lead (Claude Opus 5.5):
+    - Clone descartável de `3634a0c`: `install`, `format:check`, `lint`, `typecheck`, `test`, `build`, o autoteste (39 casos) e `history` saíram com 0.
+    - Mutações temporárias no `format-check.sh` (sem commit): com "último vence", o autoteste saiu com 1; com "primeiro vence", também saiu com 1; com o script original, saiu com 0.
+    - Higiene de `3634a0c`, verificada depois do commit: `index` sobre a árvore limpa (igual ao HEAD) saiu com 0, `message` sobre a mensagem do commit saiu com 0 e `history` saiu com 0. A execução de `index`, `identity` e `message` antes do commit não foi comprovada. A identidade de autor e de committer está coberta pelo `history`.
+- Reinspeção curta (Claude Sonnet 5.5 medium, sessão nova): APPROVED. Os achados baixos R2R-01 (este registro) e R2R-02 (efeito de um `include` inválido na nota técnica) foram aplicados pelo tech lead.
+- Estado: aguardando aprovação do Rodrigo e autorização do merge em fast-forward na `main`.
