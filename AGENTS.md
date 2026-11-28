@@ -65,6 +65,7 @@ Rode na raiz do projeto. No Windows, use o Git Bash para a higiene e a formataç
 | Tipos       | `pnpm typecheck`                 | 1.2             |
 | Testes      | `pnpm test`                      | 1.2             |
 | Build       | `pnpm build`                     | 1.2             |
+| CI          | `gh pr checks`                   | 1.3             |
 | Integração  | `pnpm test:integration` (futuro) | 1.4             |
 | E2E         | `pnpm test:e2e` (futuro)         | 4.4             |
 
