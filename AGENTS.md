@@ -55,19 +55,22 @@ Fontes: [plano §9](plano%20Flow.txt) e [ADR 0008](docs/adr/0008-convencoes.md).
 
 ## Comandos de prova
 
-Rode na raiz do projeto. No Windows, use o Git Bash para a higiene e a formatação. As verificações futuras entram nas subetapas indicadas.
+Rode na raiz do projeto. No Windows, use o Git Bash para a higiene e a formatação. As verificações futuras entram nas subetapas indicadas. Banco local, migrations e integração exigem Docker ativo; o preparo do `.env` está no [README do pacote](packages/database/README.md).
 
-| Verificação | Comando                          | Passa a existir |
-| ----------- | -------------------------------- | --------------- |
-| Instalação  | `pnpm install --frozen-lockfile` | 1.1             |
-| Formatação  | `pnpm format:check [arquivos]`   | 1.1             |
-| Lint        | `pnpm lint`                      | 1.2             |
-| Tipos       | `pnpm typecheck`                 | 1.2             |
-| Testes      | `pnpm test`                      | 1.2             |
-| Build       | `pnpm build`                     | 1.2             |
-| CI          | `gh pr checks`                   | 1.3             |
-| Integração  | `pnpm test:integration` (futuro) | 1.4             |
-| E2E         | `pnpm test:e2e` (futuro)         | 4.4             |
+| Verificação            | Comando                          | Passa a existir |
+| ---------------------- | -------------------------------- | --------------- |
+| Instalação             | `pnpm install --frozen-lockfile` | 1.1             |
+| Formatação             | `pnpm format:check [arquivos]`   | 1.1             |
+| Lint                   | `pnpm lint`                      | 1.2             |
+| Tipos                  | `pnpm typecheck`                 | 1.2             |
+| Testes                 | `pnpm test`                      | 1.2             |
+| Build                  | `pnpm build`                     | 1.2             |
+| CI                     | `gh pr checks`                   | 1.3             |
+| Banco local            | `docker compose up -d`           | 1.4             |
+| Migrations             | `pnpm db:migrate`                | 1.4             |
+| Revisão das migrations | `pnpm db:check`                  | 1.4             |
+| Integração             | `pnpm test:integration`          | 1.4             |
+| E2E                    | `pnpm test:e2e` (futuro)         | 4.4             |
 
 ## Higiene do Git
 

@@ -393,3 +393,33 @@
 - O Rodrigo aprovou a 1.3 em 28/11/2026. A `main` foi avançada em fast-forward até `f5e1de6`, com `history` e `index` saindo com 0 antes do push, e a `main` foi publicada. O PR #1 ficou como merged e o CI de push na `main` passou. O worktree `FlowOps-1.3` foi removido.
 - Estado: concluído e validado.
 - Próxima ação: a 1.4 ([ordem](work-orders/1.4.md), aprovada em 28/11/2026).
+
+## 1.4 — Banco local e migrations
+
+- Data: 28/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.4.
+- Branch e commit: `etapa/1.4-banco-e-migrations`, base `33368b8`. Commits `84c3926` (isenção na higiene), `535ee5b` (banco e pacote), `2b846bc` (testes de integração) e `ab33f3e` (CI). O commit de documentação é o que introduz este registro.
+- Objetivo e critérios de aceitação: PostgreSQL local pelo Compose, `packages/database` com Drizzle, migration mínima, helper de Testcontainers e CI, conforme a [ordem 1.4](work-orders/1.4.md).
+- Alterações realizadas: Compose e `.env.example`; pacote `@flowops/database` com migration `0000_create_database_canary`, `db:migrate`, `db:check` e helper em `./testing`; teste de integração com três casos; passo `db:check` e job `integration` no CI; documentação.
+- Arquivos relevantes: `docker-compose.yml`, `.env.example`, `packages/database/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.prettierignore`, `tsconfig.json`, `tsconfig.tools.json`, `eslint.config.js`, `vitest.config.ts`, `vitest.integration.config.ts`, `.github/workflows/ci.yml`, `AGENTS.md`, `scripts/check-hygiene.sh` e `scripts/check-hygiene-test.sh`.
+- Decisões e ADRs: as da ordem, sem ADR novo. Versões e trade-offs na nota técnica.
+- Documento técnico (docs/technical/): [1.4 — Banco local e migrations](technical/1.4-banco-e-migrations.md).
+- Worker e revisor (modelo/esforço pedido e observado): pedido Claude Sonnet 5.5 medium; observado `claude-sonnet-5-5`, com `CLAUDE_EFFORT=medium` no ambiente da sessão. Inspetor previsto: Codex GPT-6.2 Sol medium, ainda não executado.
+- Desvios da ordem:
+    - Docker: `docker version` saiu com 1 nas pré-condições. Perguntei ao tech lead; o Orca respondeu que o coordenador havia parado e mandou decidir, e iniciei o Docker Desktop antes de chegar a resposta seguinte (o Rodrigo também o abriu). Quatro contêineres Supabase de outro projeto subiram junto por política de reinício. Não foram alterados nem removidos.
+    - Autorizados pelo tech lead: `allowBuilds` com quatro pacotes em `false` no `pnpm-workspace.yaml`; `packages/database/migrations/` no `.prettierignore`; `skipLibCheck` só no `tsconfig.json` do pacote; `src/migrate-cli.ts` e `src/check-migrations.ts`; `@types/node` também nas dependências de desenvolvimento da raiz.
+    - Higiene: `index` saiu com 1 por um e-mail público no campo `deprecated` do lockfile. Propus um override do `glob`; o Orca informou que o coordenador havia parado e mandou decidir, e apliquei o override só na pasta de trabalho. Chegou então a escolha do Rodrigo pela isenção do lockfile da raiz; o override foi desfeito, sem entrar em commit. A isenção alterou `check-hygiene.sh`, o que a ordem original proibia.
+- Comandos de validação e resultados reais:
+    - Pré-condições na base: `pnpm install --frozen-lockfile` 0, `history` 0, `docker version` 1 e, com o Docker ativo, 0.
+    - Autoteste da higiene com os casos novos e o script antigo: 1, falhando em "e-mail no lockfile da raiz". Com o script novo: 0, 43 casos. Clone limpo de `84c3926`: instalação, `index`, `format:check`, `lint`, `typecheck`, `test`, `build` e autoteste saíram com 0.
+    - Antes de cada um dos quatro commits acima, `index`, `identity` e `message` saíram com 0; depois, `history` saiu com 0. As mensagens começam sem BOM.
+    - Aceite 1, clone limpo de `ab33f3e8167560270b0e9f2e280d87b4446e496b`: `pnpm install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (1 teste), `build`, `db:check`, autoteste, `history`, `docker compose -p flowops-proof-1-4 up -d --wait`, `db:migrate` duas vezes e `test:integration` (3 testes) saíram com 0. A tabela de controle tinha 1 migration após as duas execuções. A `DATABASE_URL` veio do `.env` copiado do modelo.
+    - Aceite 2: coberto pelos três testes de integração.
+    - Aceite 3, no mesmo clone, com cada alteração desfeita sem commit: `db:check` com coluna nova sem migration, 1 e 1 na repetição, sem alterar `migrations/` do repositório; com coluna renomeada, 1; com snapshot de versão não suportada no índice, 1; depois de restaurar, 0. `test:integration` esperando UUID versão 4, 1; restaurado, 0. `db:migrate` sem `.env` nem `DATABASE_URL`, 1, com mensagem clara e sem URL.
+    - `docker compose -p flowops-proof-1-4 down -v` saiu com 0, sem contêiner nem volume do projeto de prova restantes.
+    - Limitação reproduzida: SQL de migration editado à mão passa no `db:check` (0).
+    - Não executados: aceite 4 (`gh pr checks`), por depender de push e PR; `pnpm audit`.
+- Último commit verde (ponto de retomada): `ab33f3e`.
+- Pendências, riscos e limitações: ver a nota técnica. Remover a tabela canária na 2.3a. O CI desta subetapa não rodou no GitHub. A prova do clone limpo do HEAD com este registro vai no relatório de conclusão do Orca.
+- Próxima ação recomendada: o tech lead roda as provas num clone descartável, despacha a inspeção do Codex e, com autorização do Rodrigo, publica a branch e abre o PR.
+- Estado: em andamento.
