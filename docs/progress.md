@@ -256,3 +256,17 @@
 - Estado: em andamento.
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
+
+## Próxima sessão — ponto de retomada (27/11/2026)
+
+- Estado: etapa 0 concluída (0.1 a 0.4) e 1.1 concluída e validada. HEAD local na `main`, árvore limpa, sem remote e sem push.
+- Próxima ação: o tech lead escreve `docs/work-orders/1.2.md` (TypeScript, ESLint, Vitest e build na raiz; backlog 1.2) e apresenta ao Rodrigo para aprovação antes do despacho.
+- Pré-trabalho da 1.2, que são os achados baixos da inspeção da 1.1:
+    - R12-01: `format-check.sh` deve rodar todos os lotes do xargs (filho sai com 1, não 255, e o pior código fica registrado);
+    - R12-02: autoteste do `format-check.sh` (lista vazia, árvore divergente, caminho fora do índice, repasse do código), mais `.claude/` na raiz no autoteste de higiene;
+    - R12-03: o `AGENTS.md` exige `git commit -F` com o arquivo conferido, no mesmo ambiente, sem `--author` nem variáveis `GIT_*` de autoria;
+    - R12-04: a nota técnica 1.1 aponta `SECRET_RE`, `EMAIL_RE` e `ALLOWED_RE` como o lugar dos padrões.
+- Roteamento da 1.2: Codex GPT-6.2 Sol medium constrói; Claude Sonnet 5.5 medium inspeciona em sessão nova (runner `inspect --builder codex`; o inspetor não tem shell, então o tech lead roda as provas num clone descartável).
+- A 1.2 é a primeira subetapa em worktree próprio (plano §10.1 e §11), na branch `etapa/1.2-typescript-lint-testes`. O merge na `main` local exige o Rodrigo.
+- A publicação no GitHub (remote, push, secret scanning e push protection) fica para depois da 1.3, com autorização explícita.
+- Limite: no máximo 2 rodadas de correção por worker; depois disso, o Rodrigo decide.
