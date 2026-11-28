@@ -79,11 +79,28 @@ describe("db:migrate output", () => {
 		});
 	});
 
-	it("drops a code that is not an SQLSTATE or errno", async () => {
-		const result = await runCli(await failingServer(marker));
+	it.each([
+		marker,
+		// Formato de errno: arbitrário e um que existe na lista de erros de rede.
+		"EFICTITIOUS",
+		"ECONNREFUSED",
+	])("hides a server code that is not an SQLSTATE (%s)", async (code) => {
+		const result = await runCli(await failingServer(code));
 
 		expect(result).toEqual({
-			stderr: "Falha ao aplicar as migrations (etapa: conexão)",
+			stderr: "Falha ao aplicar as migrations (etapa: conexão, código: desconhecido)",
+			exitCode: 1,
+		});
+	});
+
+	it("prints a local network code from the list", async () => {
+		// Nada escuta na porta 1: o erro nasce na máquina, não no servidor.
+		const result = await runCli(
+			`postgres://flowops:${marker}@127.0.0.1:1/flowops`,
+		);
+
+		expect(result).toEqual({
+			stderr: "Falha ao aplicar as migrations (etapa: conexão, código: ECONNREFUSED)",
 			exitCode: 1,
 		});
 	});

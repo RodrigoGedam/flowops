@@ -1,3 +1,4 @@
+import { DatabaseError } from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "./client.js";
 
@@ -12,10 +13,11 @@ describe("createDatabase", () => {
 		const database = createDatabase(
 			"postgres://flowops:fictitious-marker@127.0.0.1:1/flowops",
 		);
-		const error = Object.assign(new Error("fictitious-marker payload"), {
-			code: "57P01",
-			client: { password: "fictitious-marker" },
-		});
+		// Do mesmo tipo que o driver usa para um erro enviado pelo servidor.
+		const error = Object.assign(
+			new DatabaseError("fictitious-marker payload", 0, "error"),
+			{ code: "57P01", client: { password: "fictitious-marker" } },
+		);
 
 		expect(() => database.pool.emit("error", error)).not.toThrow();
 		expect(log.mock.calls).toEqual([
