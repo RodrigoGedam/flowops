@@ -423,3 +423,35 @@
 - Pendências, riscos e limitações: ver a nota técnica. Remover a tabela canária na 2.3a. O CI desta subetapa não rodou no GitHub. A prova do clone limpo do HEAD com este registro vai no relatório de conclusão do Orca.
 - Próxima ação recomendada: o tech lead roda as provas num clone descartável, despacha a inspeção do Codex e, com autorização do Rodrigo, publica a branch e abre o PR.
 - Estado: em andamento.
+
+### 1.4 — Inspeção e correção, rodada 1 de 2
+
+- Data: 28/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.4, achados FLOW-14-01 a FLOW-14-06.
+- Branch e commit: `etapa/1.4-banco-e-migrations`, base `cbbfaa6`. Correções em `1da5cae` (01, 02, 04, 05 e 06) e `04abddc` (03). O commit de documentação é o que introduz este registro.
+- Objetivo e critérios de aceitação: a inspeção do Codex retornou REVISE com seis achados, todos aceitos pelo tech lead e pelo Rodrigo em 28/11/2026. Mantidos o `db:check` e a isenção da higiene, que a inspeção confirmou.
+- Alterações realizadas:
+    - 01: teste de integração que compara o catálogo do banco migrado com o `schema.ts`.
+    - 02: validação do histórico antes de migrar, com datas do journal estritamente crescentes.
+    - 03: porta de teste só em `127.0.0.1` e senha aleatória por contêiner.
+    - 04: validação da `DATABASE_URL` no `db:migrate`.
+    - 05: `pg_advisory_lock` numa conexão dedicada, durante a validação e a aplicação.
+    - 06: listener de `error` no pool, com diagnóstico só com o código.
+- Arquivos relevantes: `packages/database/src/` (`client.ts`, `migrate.ts`, `migrate-cli.ts`, `database-url.ts`, `testing/` e os testes), `packages/database/README.md` e a nota técnica.
+- Decisões e ADRs: sem ADR novo. O tech lead autorizou sobrescrever membros `protected` do Testcontainers, porque a API pública não aceita `HostIp`, e decidiu manter o Ryuk ativo.
+- Documento técnico (docs/technical/): [1.4 — Banco local e migrations](technical/1.4-banco-e-migrations.md).
+- Worker e revisor (modelo/esforço pedido e observado): worker pedido Claude Sonnet 5.5 medium (ordem 1.4); observado `claude-sonnet-5-5`, com `CLAUDE_EFFORT=medium` no ambiente da sessão. Inspetor pedido Codex GPT-6.2 Sol medium; o modelo observado dele não foi informado ao worker.
+- Prova do HEAD anterior, feita pelo tech lead num clone limpo de `cbbfaa6` (o HEAD final da entrega inicial, e não `ab33f3e`), conforme repassada ao worker: os sete passos, `db:check`, o autoteste e `history` saíram com 0; `compose up --wait` no projeto isolado, `db:migrate` duas vezes, `test:integration` (3 de 3) e `down -v` também.
+- Comandos de validação e resultados reais:
+    - Antes dos commits `1da5cae` e `04abddc`, `index`, `identity` e `message` saíram com 0; depois, `history` saiu com 0.
+    - Clone limpo de `04abddc21d3f7cea113b7e65e01ab54b70fd1e50`: `install`, `index`, `format:check`, `lint`, `typecheck`, `test` (11), `build`, `db:check`, autoteste (43 casos), `history`, `up -d --wait` no projeto `flowops-proof-1-4`, `db:migrate` duas vezes e `test:integration` (14) saíram com 0.
+    - Erros propositais no mesmo clone, desfeitos sem commit. 01: coluna anulável editada à mão no SQL, `db:check` 0 e `test:integration` 1. 02: `db:migrate` com hash alterado, 1; com journal fora de ordem, 1, sem criar a tabela; sem a validação no código, `test:integration` 1 (4 falhas). 03: com o contêiner padrão, `test:integration` 1. 04: `db:migrate` sem URL e com texto que não é URL, outro esquema, sem host e sem banco, 1 em cada, sem imprimir o valor. 06: sem o listener, `test` 1 e `test:integration` 1.
+    - 05: com a trava segurada por uma sessão `psql` por 12 segundos, `db:migrate` esperou e saiu com 0; sem o pedido da trava no código, `test:integration` 1 (2 falhas).
+    - Repetidos do aceite 3: `db:check` com drift, 1 duas vezes; com renomeação, 1; com snapshot não suportado, 1. `test:integration` com expectativa errada, 1. Depois de restaurar, tudo 0; `down -v` 0, sem restos do projeto de prova.
+    - Numa cópia descartável: a primeira versão da checagem do catálogo reprovou uma coluna `serial` correta; corrigida antes do commit, passou com os tipos e defaults citados na nota técnica e reprovou defaults alterados à mão.
+    - Não executados: `gh pr checks` e `pnpm audit`.
+- Desvios: dois comandos de edição falharam na leitura pelo shell, sem alterar arquivos, e foram refeitos com a ferramenta de escrita.
+- Último commit verde antes deste registro: `04abddc`.
+- Pendências, riscos e limitações: ver a nota técnica. Em destaque: Docker remoto sem suporte no helper; dependência de API protegida a rever em cada atualização do Testcontainers; o Ryuk publica a porta 8080 em `0.0.0.0` durante os testes; a checagem do catálogo não cobre índices nem outras restrições além da chave primária.
+- Próxima ação recomendada: o tech lead prova o novo HEAD e encaminha a reinspeção. O CI continua dependendo de push e PR autorizados.
+- Estado: em andamento.

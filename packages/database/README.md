@@ -40,12 +40,22 @@ Depois rode `docker compose up -d --wait` outra vez. Uma `DATABASE_URL` ou `POST
 3. Revise o SQL em `migrations/`.
 4. Adicione tudo ao índice (`git add`) e rode `pnpm db:check`.
 
-Não use `drizzle-kit push`: ele altera o banco sem deixar migration. Não edite nem apague uma migration já aplicada; crie outra. O `db:check` **não** detecta SQL editado à mão.
+Não use `drizzle-kit push`: ele altera o banco sem deixar migration. Não edite nem apague uma migration já aplicada; crie outra. O `db:check` não lê o SQL: uma edição à mão em tabelas, colunas ou chave primária aparece no `pnpm test:integration`.
+
+### O `db:migrate` recusou o histórico
+
+Antes de aplicar, o `db:migrate` exige que o que está no banco seja o começo do journal.
+
+- **Hash diferente:** restaure o arquivo da migration aplicada e faça a mudança numa migration nova.
+- **Journal fora de ordem ou data diferente:** uma migration mais antiga entrou depois (por exemplo, vinda de outra branch). Apague a que ainda não foi aplicada e gere de novo.
+- **Banco local descartável:** `docker compose down -v` apaga os dados deste projeto e permite migrar do zero.
+
+Duas execuções simultâneas entram em fila: a segunda espera a primeira terminar.
 
 ## Uso por outros pacotes
 
 - `@flowops/database`: `createDatabase(url)` devolve `db`, `pool` e `close()`.
-- `@flowops/database/testing`: `startTestDatabase()` sobe um PostgreSQL descartável, aplica as migrations e devolve `db`, `pool`, `connectionString` e `stop()`. Chame-o uma vez por arquivo de teste.
+- `@flowops/database/testing`: `startTestDatabase()` sobe um PostgreSQL descartável, publicado só em `127.0.0.1` e com senha aleatória, aplica as migrations e devolve `db`, `pool`, `connectionString`, `containerId` e `stop()`. Chame-o uma vez por arquivo de teste. Não funciona com Docker remoto.
 
 Os dois caminhos apontam para `dist/`: rode `pnpm build` antes de importá-los de outro pacote.
 
