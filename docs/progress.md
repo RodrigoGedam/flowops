@@ -455,3 +455,38 @@
 - Pendências, riscos e limitações: ver a nota técnica. Em destaque: Docker remoto sem suporte no helper; dependência de API protegida a rever em cada atualização do Testcontainers; o Ryuk publica a porta 8080 em `0.0.0.0` durante os testes; a checagem do catálogo não cobre índices nem outras restrições além da chave primária.
 - Próxima ação recomendada: o tech lead prova o novo HEAD e encaminha a reinspeção. O CI continua dependendo de push e PR autorizados.
 - Estado: em andamento.
+
+### 1.4 — Inspeção e correção, rodada 2 de 2 (última)
+
+- Data: 28/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.4, achados da reinspeção R2-01, R2-02, R2-03 e R2-06.
+- Branch e commit: `etapa/1.4-banco-e-migrations`, base `79e709f`. Correções em `ca088e3` (01, 02 e 06) e `d2e6d7b` (03). O commit de documentação é o que introduz este registro.
+- Objetivo e critérios de aceitação: a reinspeção do Codex, em sessão nova, retornou REVISE com seis achados e considerou resolvidos FLOW-14-01 a 06. Decisão do Rodrigo em 28/11/2026: corrigir R2-01, 02, 03 e 06 e adiar R2-04 e R2-05.
+- Alterações realizadas:
+    - 01: journal e hashes lidos só com a trava; depois do migrator, ainda sob a trava, os hashes aplicados são comparados com os validados e com o disco.
+    - 02: `DATABASE_URL` com `host` ou `hostaddr` na query é recusada.
+    - 03: `db:migrate` imprime etapa, código conferido e somente mensagens do projeto. O aviso de erro de conexão passou a usar o mesmo filtro de código.
+    - 06: no teste, o bloqueio é adquirido e liberado em `try/finally`, com a conexão sempre devolvida; o teardown tenta todas as limpezas.
+- Arquivos relevantes: `packages/database/src/` (`migrate.ts`, `migrate-cli.ts`, `database-url.ts`, `errors.ts`, `client.ts` e os testes), `packages/database/README.md` e a nota técnica.
+- Decisões e ADRs: sem ADR novo.
+- Documento técnico (docs/technical/): [1.4 — Banco local e migrations](technical/1.4-banco-e-migrations.md).
+- Worker e revisor (modelo/esforço pedido e observado): worker pedido Claude Sonnet 5.5 medium (ordem 1.4); observado `claude-sonnet-5-5`, com `CLAUDE_EFFORT=medium` no ambiente da sessão. Reinspetor pedido Codex GPT-6.2 Sol medium; o modelo observado dele não foi informado ao worker.
+- Prova do HEAD anterior, feita pelo tech lead num clone limpo de `79e709f`, conforme repassada ao worker: tudo saiu com 0, com `test` 11, `test:integration` 14 e `db:migrate` duas vezes.
+- Comandos de validação e resultados reais:
+    - Antes dos commits `ca088e3` e `d2e6d7b`, `index`, `identity` e `message` saíram com 0; depois, `history` saiu com 0. As mensagens começam sem BOM.
+    - Clone limpo, em `ca088e3` e em `d2e6d7b`: `install`, `format:check`, `lint`, `typecheck`, `test`, `build`, `db:check` e `test:integration` saíram com 0.
+    - Em `d2e6d7bafac2d55f8735c4c8363233ce771a8ddf`: também `index`, autoteste (43 casos), `history`, `up -d --wait` no projeto `flowops-proof-1-4` e `db:migrate` duas vezes, com 0; `test` 19 e `test:integration` 17.
+    - Erros propositais no mesmo clone, desfeitos sem commit:
+        - 01: arquivo alterado enquanto o `db:migrate` esperava a trava, 1. `test:integration` 1 com a leitura antes da trava (1 falha), sem a conferência posterior (2 falhas) e conferindo só o disco (1 falha).
+        - 02: `db:migrate` com `?host` e `?hostaddr`, 1 em cada; sem a recusa, `test` 1.
+        - 03: senha errada (`28P01`), banco inexistente (`3D000`), porta fechada (`ECONNREFUSED`) e SQL com erro (`42P01`), 1 em cada, sem URL nem marcador na saída; imprimindo a mensagem do erro, `test` 1.
+        - 06: falha induzida no teste da trava, `test:integration` 1, sem estouro de hook; falha induzida ao fechar uma conexão no teardown, 1. Nos dois, nenhum contêiner PostgreSQL de teste nem pasta temporária restou.
+    - Repetidos das rodadas anteriores: coluna editada à mão (`db:check` 0, `test:integration` 1); hash alterado, 1; sem a validação, 1; contêiner padrão, 1; URLs inválidas, 1; espera da trava por 12 segundos, 0; sem a trava, 1; sem o listener, `test` e `test:integration` 1; drift (duas vezes), renomeação, snapshot e expectativa errada, 1. Restaurado, tudo 0; `down -v` 0, sem restos do projeto de prova.
+    - Não executados: `gh pr checks` e `pnpm audit`.
+- Último commit verde antes deste registro: `d2e6d7b`.
+- Pendências, riscos e limitações:
+    - **Para a ordem da 2.3a**, quando o schema real existir: R2-04 (enum fora do `search_path` ou com aspas na comparação de catálogo) e R2-05 (restrições `CHECK` não comparadas).
+    - Vistos nesta rodada e não corrigidos, por estarem fora do pedido: `port`, `user` e `password` na query têm prioridade sobre a autoridade; um espaço antes da URL passa na validação e o driver lê o host `base`.
+    - Socket Unix sem suporte. A conferência posterior detecta a divergência, mas não desfaz a migração. Demais limitações na nota técnica.
+- Próxima ação recomendada: o tech lead prova o novo HEAD. Não há outra rodada de correção; o Rodrigo decide sobre o que restar. O CI continua dependendo de push e PR autorizados.
+- Estado: em andamento.

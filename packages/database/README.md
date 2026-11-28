@@ -16,7 +16,9 @@ docker compose up -d --wait
 pnpm db:migrate
 ```
 
-`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade.
+`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade. Escreva o host antes do nome do banco: os parâmetros `host` e `hostaddr` são recusados.
+
+Numa falha, o comando mostra a etapa e, se houver, o código (SQLSTATE ou errno), sem o texto do driver nem do servidor. Para um erro de SQL, veja `docker compose logs postgres`.
 
 A senha em `docker-compose.yml` e em `.env.example` é fictícia e vale só para o banco local e o do CI. A porta é publicada só em `127.0.0.1`.
 
@@ -48,6 +50,7 @@ Antes de aplicar, o `db:migrate` exige que o que está no banco seja o começo d
 
 - **Hash diferente:** restaure o arquivo da migration aplicada e faça a mudança numa migration nova.
 - **Journal fora de ordem ou data diferente:** uma migration mais antiga entrou depois (por exemplo, vinda de outra branch). Apague a que ainda não foi aplicada e gere de novo.
+- **Arquivos mudaram durante a execução:** o banco já pode ter sido alterado. Compare os arquivos com o que foi aplicado antes de rodar de novo; num banco local descartável, recrie.
 - **Banco local descartável:** `docker compose down -v` apaga os dados deste projeto e permite migrar do zero.
 
 Duas execuções simultâneas entram em fila: a segunda espera a primeira terminar.
