@@ -374,5 +374,16 @@
 - Reinspeção curta (Claude Sonnet 5.5 medium, sessão nova): APPROVED. Os achados baixos I13R-01 (este registro), I13R-02 (trade-offs de SHA × tag e de `cancel-in-progress` na nota) e I13R-03 (pré-condição do `format:check` na reprodução) foram aplicados pelo tech lead.
 - Decisão do Rodrigo (28/11/2026): integrar na `main` por fast-forward local seguido de push autorizado, sem o botão de merge do GitHub.
 - Último commit verde: o commit deste registro, sobre `604f6f2`.
-- Próxima ação: parte B (publicação e PRs de prova), depois de `gh auth refresh -s workflow` pelo Rodrigo.
+- Próxima ação: parte B (registrada abaixo).
 - Estado: em andamento.
+
+### 1.3 — Parte B: publicação e prova no GitHub (28/11/2026)
+
+- Executada pelo tech lead (Claude Opus 5.5), com a autorização do Rodrigo em 28/11/2026 e o `gh` dele, depois de `gh auth refresh -s workflow`.
+- Antes do push: `history` e `index` saíram com 0 na `main` (`2784547`) e na `etapa/1.3-ci-inicial` (`fead724`).
+- Repositório: <https://github.com/RodrigoGedam/flowops>, público, criado sem README, licença nem `.gitignore` gerados. Secret scanning e push protection: `enabled` (lidos de `security_and_analysis` pela API).
+- Push: `main` e `etapa/1.3-ci-inicial`. As branches `etapa/1.1-*` e `etapa/1.2-*` não subiram.
+- PR verde: [#1 — 1.3 — CI inicial](https://github.com/RodrigoGedam/flowops/pull/1). `gh pr checks 1`: `verify` pass (28 s). O runner usou pnpm 12.21.0 lido do `packageManager`.
+- PR vermelho: [#2](https://github.com/RodrigoGedam/flowops/pull/2), rascunho, da branch descartável `tmp/1.3-ci-red`. O commit `0ce0505` acrescentou um arquivo TS fora do padrão e passou por `index`, `identity`, `message` e `history`. `gh pr checks 2`: `verify` fail (16 s). `Check formatting` falhou; install e higiene passaram; lint, typecheck, test e build foram pulados. O PR foi fechado sem merge e as branches remota e local foram apagadas.
+- Pendente: aprovação do Rodrigo e integração por fast-forward local da `main` seguido de push autorizado, sem o botão de merge do GitHub. Depois disso, o push na `main` dispara o CI de `push`.
+- Estado: em andamento, aguardando a aprovação do Rodrigo.
