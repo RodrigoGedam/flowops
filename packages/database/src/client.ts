@@ -1,12 +1,12 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { safeErrorCode } from "./errors.js";
 
 // Só o código do erro: a mensagem e o objeto podem trazer dados da conexão (o pg
 // anexa a conexão, com a senha, ao erro). Na 1.5 este aviso passa para o logger.
 export function reportConnectionError(error: Error): void {
-	const code = "code" in error ? String(error.code) : "";
-	const safeCode = /^[A-Za-z0-9_]{1,32}$/.test(code) ? code : "desconhecido";
-	console.error(`database: erro de conexão (código: ${safeCode})`);
+	const code = safeErrorCode(error) ?? "desconhecido";
+	console.error(`database: erro de conexão (código: ${code})`);
 }
 
 export function createDatabase(connectionString: string) {
