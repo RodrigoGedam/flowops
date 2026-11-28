@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createDatabase, type DatabaseConnection } from "../client.js";
 import { applyMigrations } from "../migrate.js";
+import { closeWithin } from "./close-within.js";
 import {
 	LOOPBACK_HOST,
 	LoopbackPostgreSqlContainer,
@@ -27,8 +28,9 @@ export async function startTestDatabase(): Promise<TestDatabase> {
 	const database = createDatabase(connectionString);
 	const stop = async () => {
 		// As conexões fecham antes: derrubar o servidor com elas abertas gera erros.
+		// O contêiner para mesmo que o pool falhe ou não encerre no prazo.
 		try {
-			await database.close();
+			await closeWithin(database.close);
 		} finally {
 			await container.stop();
 		}
