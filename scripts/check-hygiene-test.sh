@@ -152,12 +152,14 @@
 	printf '/scripts/\n' >> .git/info/exclude
 	cat > "$base/format-bin/pnpm" <<'STUB'
 #!/usr/bin/env bash
+echo 'prettier substituto executado'
 if [[ -n ${FORMAT_BATCH_LOG:-} ]]; then
 	if [[ ! -s "$FORMAT_BATCH_LOG" ]]; then
-		echo 255 >> "$FORMAT_BATCH_LOG"
-		exit 255
+		echo 1 >> "$FORMAT_BATCH_LOG"
+		exit 1
 	fi
-	echo 1 >> "$FORMAT_BATCH_LOG"
+	echo 2 >> "$FORMAT_BATCH_LOG"
+	exit 2
 fi
 exit 1
 STUB
@@ -170,7 +172,7 @@ STUB
 	expect 2 'formatação com árvore divergente' 'Adicione ao índice' bash "$format_script"
 	git add ok.txt
 	expect 2 'formatação com caminho fora do índice' 'somente caminhos de arquivos no índice' bash "$format_script" -- missing.txt
-	expect 1 'formatação repassa código 1 do Prettier' '' env PATH="$base/format-bin:$PATH" bash "$format_script"
+	expect 1 'formatação repassa código 1 do Prettier' 'prettier substituto executado' env PATH="$base/format-bin:$PATH" bash "$format_script"
 
 	# Mais de 6.000 bytes de argumentos garantem que o xargs precise de outro lote.
 	printf -v long_name '%0100d' 0
@@ -179,8 +181,8 @@ STUB
 	done
 	git add -- ./*.txt
 	batch_log="$base/format-batches"
-	expect 255 'formatação repassa o maior código dos lotes' '' env PATH="$base/format-bin:$PATH" FORMAT_BATCH_LOG="$batch_log" bash "$format_script"
-	if [[ $(cat "$batch_log") == $'255\n1' ]]; then
+	expect 2 'formatação repassa o maior código dos lotes' 'prettier substituto executado' env PATH="$base/format-bin:$PATH" FORMAT_BATCH_LOG="$batch_log" bash "$format_script"
+	if [[ $(cat "$batch_log") == $'1\n2' ]]; then
 		echo 'ok: formatação executa o lote seguinte mesmo após falha'
 	else
 		echo 'FALHOU: formatação não executou os dois lotes esperados'

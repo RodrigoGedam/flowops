@@ -292,3 +292,23 @@
 - Pendências, riscos e limitações: a prova do clone limpo e a higiene pós-commit da documentação ficam vinculadas ao hash final na mensagem de conclusão do Orca. A inspeção independente e a aprovação do Rodrigo ainda estão pendentes. Uma leitura inicial dos scripts exibiu endereços já presentes no repositório. As saídas seguintes foram redigidas.
 - Próxima ação recomendada: após a prova no clone, o tech lead encaminha o hash e os resultados para a inspeção independente. O Rodrigo valida e decide sobre a integração.
 - Estado: em andamento.
+
+### Inspeção da 1.2 — correção 1 de 2
+
+- Data: 28/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.2, achados I12-01 a I12-05.
+- Branch e commit: `etapa/1.2-typescript-lint-testes`, base `b691a21e1b61948270602c63cd0a8f73f0ef6582`. O commit da correção introduz este registro.
+- Objetivo e critérios de aceitação: verificar referências em um segundo projeto composto com e sem erro, antes e depois do build, conferir o maior código dos lotes do Prettier e melhorar a documentação e os comentários do canário.
+- Alterações realizadas: `typecheck` passou a usar `tsc -b` para os pacotes e `tsc -p tsconfig.tools.json` para a configuração do ESLint. O substituto do Prettier emite um marcador e devolve 1 e depois 2 no caso de múltiplos lotes. O teste confere a ordem. O canário recebeu comentários sobre a extensão do import ESM e seu prazo de remoção.
+- Arquivos relevantes: `package.json`, `tsconfig.tools.json`, `scripts/check-hygiene-test.sh`, `packages/toolchain-canary/src/index.ts` e `packages/toolchain-canary/src/index.test.ts`.
+- Decisões e ADRs: a inspeção de Claude Sonnet 5.5 medium retornou REVISE e o tech lead aceitou os cinco achados. Usar emissão nas referências resolve o TS6310 e preserva as saídas do build. O ADR 0007 continua aplicável, sem alteração.
+- Documento técnico: [1.2 — TypeScript, lint e testes](technical/1.2-typescript-lint-testes.md), com alternativas, direção de dependências, extensões cobertas e a limitação da configuração do Vitest.
+- Worker e revisor: Codex GPT-6.2 Sol medium, observado nos metadados da sessão. Claude Sonnet 5.5 medium observado no resultado da inspeção encaminhado pelo tech lead.
+- Comandos de validação e resultados reais:
+    - A prova inicial de `pnpm install --frozen-lockfile` e `history` saiu com 0. `bash -n scripts/check-hygiene-test.sh` saiu com 0 e o autoteste passou com 39 casos e `autoteste: ok`.
+    - `pnpm typecheck` saiu com 0. Um valor numérico inserido na lista `files` de `eslint.config.js` produziu TS2322 e código 2 antes da restauração. A tentativa de incluir `vitest.config.ts` no projeto de verificação produziu TS2688 e TS2591 nas declarações das dependências por falta dos tipos do Node.js.
+    - As instalações e as escritas Git da rodada seguem as autorizações anteriores de elevação. O hash final, a higiene pós-commit, as verificações e os erros propositais no clone ficam vinculados ao relatório de conclusão do Orca.
+- Último commit verde antes deste registro: `b691a21e1b61948270602c63cd0a8f73f0ef6582`, considerando as verificações então existentes.
+- Pendências, riscos e limitações: `typecheck` emite as saídas dos pacotes. A configuração do Vitest segue verificada por lint tipado e carregada na execução dos testes. A reinspeção e a aprovação do Rodrigo continuam pendentes.
+- Próxima ação recomendada: conferir as evidências do clone no Orca e encaminhar o diff para reinspeção.
+- Estado: em andamento.
