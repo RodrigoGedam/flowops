@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -38,6 +42,18 @@ async function readAppliedHistory(
 	return applied.rows;
 }
 
+// Diz em que o registro do banco difere da migration da mesma posição.
+function difference(
+	row: AppliedMigration,
+	expected: MigrationMeta | undefined,
+): "a data" | "o hash" | undefined {
+	// created_at é bigint, que o driver entrega como texto.
+	if (row.created_at !== String(expected?.folderMillis)) {
+		return "a data";
+	}
+	return row.hash === expected?.hash ? undefined : "o hash";
+}
+
 // O migrator do Drizzle só olha a data da última migration aplicada: ele pularia
 // uma migration antiga que chegasse depois e não notaria que um SQL já aplicado
 // mudou. Por isso o histórico precisa ser exatamente o começo do journal.
@@ -62,39 +78,81 @@ async function assertValidHistory(
 		);
 	}
 	for (const [index, row] of applied.entries()) {
-		const expected = journal[index];
-		// created_at é bigint, que o driver entrega como texto.
-		if (row.created_at !== String(expected?.folderMillis)) {
+		const differs = difference(row, journal[index]);
+		if (differs) {
 			throw new ProjectError(
-				`histórico divergente: a data da migration na posição ${index + 1} difere do journal.`,
-			);
-		}
-		if (row.hash !== expected?.hash) {
-			throw new ProjectError(
-				`histórico divergente: o hash da migration na posição ${index + 1} difere do journal.`,
+				`histórico divergente: ${differs} da migration na posição ${index + 1} difere do journal.`,
 			);
 		}
 	}
 }
 
-// O Drizzle relê os arquivos por conta própria. Se um deles mudar durante a
-// execução, o banco pode receber um SQL diferente do validado, ou o disco deixar
-// de descrever o banco. A migração já foi gravada: isto avisa, não desfaz.
-async function assertAppliedMatchesFiles(
+// Depois de migrar, o banco tem de registrar exatamente o que foi validado.
+async function assertAppliedMatches(
 	client: PoolClient,
-	validated: MigrationMeta[],
-	folder: string,
+	journal: MigrationMeta[],
 ): Promise<void> {
 	const applied = await readAppliedHistory(client);
-	const onDisk = readMigrationFiles({ migrationsFolder: folder });
-	for (const files of [validated, onDisk]) {
-		if (
-			applied.length !== files.length ||
-			applied.some((row, index) => row.hash !== files[index]?.hash)
-		) {
-			throw new ProjectError(
-				"histórico divergente após a migração: os arquivos mudaram durante a execução. O banco já pode ter sido alterado; revise as migrations antes de continuar.",
-			);
+	if (
+		applied.length !== journal.length ||
+		applied.some((row, index) => difference(row, journal[index]))
+	) {
+		throw new ProjectError(
+			"histórico divergente após a migração: o banco não confere com as migrations validadas. O banco já pode ter sido alterado; revise antes de continuar.",
+		);
+	}
+}
+
+// Nome e conteúdo de cada arquivo da pasta, num texto que dá para comparar.
+async function fingerprint(folder: string): Promise<string> {
+	const entries = await readdir(folder, {
+		recursive: true,
+		withFileTypes: true,
+	});
+	const files = entries
+		.filter((entry) => !entry.isDirectory())
+		.map((entry) => relative(folder, join(entry.parentPath, entry.name)))
+		.sort();
+	const hashes = await Promise.all(
+		files.map(async (file) => {
+			const content = await readFile(join(folder, file));
+			return [file, createHash("sha256").update(content).digest("hex")];
+		}),
+	);
+	return JSON.stringify(hashes);
+}
+
+// Só um diagnóstico: o banco recebeu a cópia validada, mas alguém mexeu nos
+// arquivos durante a execução, e a próxima já não veria o mesmo conteúdo.
+async function assertFolderUnchanged(
+	copy: string,
+	folder: string,
+): Promise<void> {
+	// Um arquivo que some durante a leitura também é uma mudança.
+	const current = await fingerprint(folder).catch(() => undefined);
+	if (current !== (await fingerprint(copy))) {
+		throw new ProjectError(
+			"os arquivos mudaram durante a execução. Só a versão validada pode ter sido aplicada; revise as migrations antes de continuar.",
+		);
+	}
+}
+
+// Cópia privada (mkdtemp cria uma pasta nova, de nome imprevisível): o que for
+// validado é exatamente o que o Drizzle vai ler, mesmo que a original mude.
+async function withPrivateCopy(
+	folder: string,
+	work: (copy: string) => Promise<void>,
+): Promise<void> {
+	const copy = await mkdtemp(join(tmpdir(), "flowops-applied-"));
+	try {
+		await cp(folder, copy, { recursive: true, dereference: true });
+		await work(copy);
+	} finally {
+		try {
+			await rm(copy, { recursive: true, force: true, maxRetries: 3 });
+		} catch {
+			// Não esconde o resultado da migração; a sobra contém só as migrations.
+			console.error("database: a cópia temporária não foi removida");
 		}
 	}
 }
@@ -117,12 +175,16 @@ export async function applyMigrations(
 		// quando passa, já enxerga o histórico gravado pela primeira.
 		await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK_KEY]);
 		onStage("validação do histórico");
-		// Os arquivos só são lidos com a trava na mão: durante a espera podem mudar.
-		const journal = readMigrationFiles({ migrationsFolder: folder });
-		await assertValidHistory(client, journal);
-		onStage("aplicação");
-		await migrate(drizzle({ client }), { migrationsFolder: folder });
-		await assertAppliedMatchesFiles(client, journal, folder);
+		// A cópia só é feita com a trava na mão: durante a espera os arquivos
+		// podem mudar.
+		await withPrivateCopy(folder, async (copy) => {
+			const journal = readMigrationFiles({ migrationsFolder: copy });
+			await assertValidHistory(client, journal);
+			onStage("aplicação");
+			await migrate(drizzle({ client }), { migrationsFolder: copy });
+			await assertAppliedMatches(client, journal);
+			await assertFolderUnchanged(copy, folder);
+		});
 	} finally {
 		let broken = false;
 		try {

@@ -2,6 +2,7 @@ import {
 	appendFileSync,
 	cpSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
@@ -16,6 +17,7 @@ import {
 	MIGRATION_LOCK_KEY,
 	migrationsFolder,
 } from "./migrate.js";
+import { closeWithin } from "./testing/close-within.js";
 import { startTestDatabase, type TestDatabase } from "./testing/index.js";
 
 type Journal = {
@@ -37,6 +39,12 @@ const firstFile = "0000_create_database_canary.sql";
 // Trava usada só pelos testes, para parar uma migration no meio.
 const PAUSE_KEY = 9001;
 const changedDuringRun = "os arquivos mudaram durante a execução";
+const recordMismatch = "o banco não confere com as migrations validadas";
+// Quanto um teste espera a execução parar num bloqueio.
+const BLOCK_WAIT_MS = 10_000;
+// O limite do teste cobre a espera e sobra para liberar o bloqueio e terminar;
+// com o limite padrão, o teste poderia ser abandonado ainda segurando a trava.
+const lockTest = { timeout: BLOCK_WAIT_MS + 20_000 };
 
 const realCount = (
 	JSON.parse(
@@ -69,6 +77,26 @@ function migrationsCopy(extras: Extra[] = []): string {
 	}
 	writeFileSync(journalPath, JSON.stringify(journal));
 	return folder;
+}
+
+function readJournal(folder: string): Journal {
+	return JSON.parse(
+		readFileSync(join(folder, "meta", "_journal.json"), "utf8"),
+	) as Journal;
+}
+
+// Muda somente a data de uma entrada do journal.
+function shiftDate(folder: string, index: number, by: number): void {
+	const journal = readJournal(folder);
+	const entry = journal.entries[index];
+	if (!entry) {
+		throw new Error("entrada inexistente no journal");
+	}
+	entry.when += by;
+	writeFileSync(
+		join(folder, "meta", "_journal.json"),
+		JSON.stringify(journal),
+	);
 }
 
 // Segura um bloqueio numa conexão própria enquanto "work" roda. A conexão sempre
@@ -122,7 +150,7 @@ async function waitUntilBlocked(
 			);
 			expect(waiting.rows[0]?.count).toBe(1);
 		},
-		{ timeout: 10_000 },
+		{ timeout: BLOCK_WAIT_MS },
 	);
 }
 
@@ -145,7 +173,8 @@ describe("applyMigrations", () => {
 	afterAll(async () => {
 		// allSettled: cada limpeza é tentada mesmo que uma anterior tenha falhado.
 		const closed = await Promise.allSettled(
-			opened.map((database) => database.close()),
+			// Cada pool tem um prazo: um que não encerre não impede o resto.
+			opened.map((database) => closeWithin(database.close)),
 		);
 		const stopped = await Promise.allSettled([server?.stop()]);
 		const removed = await Promise.allSettled(
@@ -265,57 +294,99 @@ describe("applyMigrations", () => {
 		);
 	});
 
-	it("waits for the migration lock before doing anything", async () => {
-		const database = await emptyDatabase("locked");
+	it(
+		"waits for the migration lock before doing anything",
+		lockTest,
+		async () => {
+			const database = await emptyDatabase("locked");
+			let outcome: Promise<string> | undefined;
+
+			await holdingAdvisoryLock(
+				database,
+				MIGRATION_LOCK_KEY,
+				async (holder) => {
+					outcome = outcomeOf(applyMigrations(database.pool));
+					await waitUntilBlocked(holder, "advisory");
+					expect(
+						await exists(database, "drizzle.__drizzle_migrations"),
+					).toBe(false);
+				},
+			);
+
+			expect(await outcome).toBe("applied");
+			expect(await history(database)).toHaveLength(realCount);
+			expect(await lockIsFree(database)).toBe(true);
+		},
+	);
+
+	it(
+		"applies nothing when only a date changes while waiting",
+		lockTest,
+		async () => {
+			const database = await emptyDatabase("date_while_waiting");
+			await applyMigrations(database.pool);
+			const before = await history(database);
+			const folder = migrationsCopy([newer]);
+			let outcome: Promise<string> | undefined;
+
+			await holdingAdvisoryLock(
+				database,
+				MIGRATION_LOCK_KEY,
+				async (holder) => {
+					outcome = outcomeOf(applyMigrations(database.pool, folder));
+					await waitUntilBlocked(holder, "advisory");
+					// Com a data mais nova, o migrator sozinho rodaria o SQL de novo.
+					shiftDate(folder, realCount - 1, 500);
+				},
+			);
+
+			expect(await outcome).toContain(
+				`a data da migration na posição ${realCount}`,
+			);
+			expect(await history(database)).toEqual(before);
+			expect(await exists(database, "t_9002_newer")).toBe(false);
+		},
+	);
+
+	it(
+		"applies nothing when applied SQL is replaced while waiting",
+		lockTest,
+		async () => {
+			const database = await emptyDatabase("sql_while_waiting");
+			await applyMigrations(database.pool);
+			const before = await history(database);
+			const folder = migrationsCopy([newer]);
+			let outcome: Promise<string> | undefined;
+
+			await holdingAdvisoryLock(
+				database,
+				MIGRATION_LOCK_KEY,
+				async (holder) => {
+					outcome = outcomeOf(applyMigrations(database.pool, folder));
+					await waitUntilBlocked(holder, "advisory");
+					writeFileSync(
+						join(folder, firstFile),
+						'CREATE TABLE "t_swapped" ("id" integer);\n',
+					);
+				},
+			);
+
+			expect(await outcome).toContain("o hash da migration na posição 1");
+			expect(await history(database)).toEqual(before);
+			expect(await exists(database, "t_swapped")).toBe(false);
+			expect(await exists(database, "t_9002_newer")).toBe(false);
+			expect(await lockIsFree(database)).toBe(true);
+		},
+	);
+
+	// Travar a tabela de controle para a execução no meio da validação, depois
+	// de a cópia ter sido lida e antes de o Drizzle a ler de novo.
+	async function changeAfterValidation(
+		database: DatabaseConnection,
+		folder: string,
+		change: () => void,
+	): Promise<string | undefined> {
 		let outcome: Promise<string> | undefined;
-
-		await holdingAdvisoryLock(
-			database,
-			MIGRATION_LOCK_KEY,
-			async (holder) => {
-				outcome = outcomeOf(applyMigrations(database.pool));
-				await waitUntilBlocked(holder, "advisory");
-				expect(
-					await exists(database, "drizzle.__drizzle_migrations"),
-				).toBe(false);
-			},
-		);
-
-		expect(await outcome).toBe("applied");
-		expect(await history(database)).toHaveLength(realCount);
-		expect(await lockIsFree(database)).toBe(true);
-	});
-
-	it("reads the files only after getting the lock", async () => {
-		const database = await emptyDatabase("changed_while_waiting");
-		await applyMigrations(database.pool);
-		const folder = migrationsCopy();
-		let outcome: Promise<string> | undefined;
-
-		await holdingAdvisoryLock(
-			database,
-			MIGRATION_LOCK_KEY,
-			async (holder) => {
-				outcome = outcomeOf(applyMigrations(database.pool, folder));
-				await waitUntilBlocked(holder, "advisory");
-				appendFileSync(
-					join(folder, firstFile),
-					"-- changed while waiting\n",
-				);
-			},
-		);
-
-		expect(await outcome).toContain("o hash da migration na posição 1");
-	});
-
-	it("reports a file that changes after the validation", async () => {
-		const database = await emptyDatabase("changed_before_apply");
-		await applyMigrations(database.pool);
-		const folder = migrationsCopy([newer]);
-		let outcome: Promise<string> | undefined;
-
-		// Travar a tabela de controle para a execução no meio da validação, depois
-		// de os arquivos terem sido lidos e antes de o Drizzle os reler.
 		await holding(
 			database,
 			"begin; lock table drizzle.__drizzle_migrations in access exclusive mode",
@@ -323,40 +394,162 @@ describe("applyMigrations", () => {
 			async (holder) => {
 				outcome = outcomeOf(applyMigrations(database.pool, folder));
 				await waitUntilBlocked(holder, "relation");
-				writeFileSync(
-					join(folder, `${newer.tag}.sql`),
-					'CREATE TABLE "t_swapped" ("id" integer);\n',
-				);
+				change();
 			},
 		);
+		return outcome;
+	}
 
-		expect(await outcome).toContain(changedDuringRun);
-		// O disco e o banco concordam; só a versão validada revela a troca.
-		expect(await exists(database, "t_swapped")).toBe(true);
-		expect(await lockIsFree(database)).toBe(true);
-	});
+	it(
+		"applies the validated SQL when a file is replaced after validation",
+		lockTest,
+		async () => {
+			const database = await emptyDatabase("sql_after_validation");
+			await applyMigrations(database.pool);
+			const folder = migrationsCopy([newer]);
 
-	it("reports a file that changes while the migration runs", async () => {
-		const database = await emptyDatabase("changed_during_apply");
-		// Esta migration espera uma trava do teste, já com os arquivos lidos.
-		const folder = migrationsCopy([
-			{ ...newer, sql: `SELECT pg_advisory_xact_lock(${PAUSE_KEY});\n` },
-		]);
-		let outcome: Promise<string> | undefined;
-
-		await holdingAdvisoryLock(database, PAUSE_KEY, async (holder) => {
-			outcome = outcomeOf(applyMigrations(database.pool, folder));
-			await waitUntilBlocked(holder, "advisory");
-			appendFileSync(
-				join(folder, firstFile),
-				"-- changed while running\n",
+			const outcome = await changeAfterValidation(
+				database,
+				folder,
+				() => {
+					writeFileSync(
+						join(folder, `${newer.tag}.sql`),
+						'CREATE TABLE "t_swapped" ("id" integer);\n',
+					);
+				},
 			);
-		});
 
-		expect(await outcome).toContain(changedDuringRun);
-		expect(await history(database)).toHaveLength(realCount + 1);
-		expect(await lockIsFree(database)).toBe(true);
-	});
+			expect(outcome).toContain(changedDuringRun);
+			expect(await exists(database, "t_swapped")).toBe(false);
+			expect(await exists(database, "t_9002_newer")).toBe(true);
+			expect(await lockIsFree(database)).toBe(true);
+		},
+	);
+
+	it(
+		"records the validated date when the journal changes after validation",
+		lockTest,
+		async () => {
+			const database = await emptyDatabase("date_after_validation");
+			await applyMigrations(database.pool);
+			const folder = migrationsCopy([newer]);
+			const validated = readJournal(folder).entries.at(-1)?.when;
+
+			const outcome = await changeAfterValidation(
+				database,
+				folder,
+				() => {
+					shiftDate(folder, realCount, 500);
+				},
+			);
+
+			expect(outcome).toContain(changedDuringRun);
+			expect((await history(database)).at(-1)?.created_at).toBe(
+				String(validated),
+			);
+		},
+	);
+
+	it(
+		"reports a file that changes while the migration runs",
+		lockTest,
+		async () => {
+			const database = await emptyDatabase("changed_during_apply");
+			// Esta migration espera uma trava do teste, com a cópia já em uso.
+			const folder = migrationsCopy([
+				{
+					...newer,
+					sql: `SELECT pg_advisory_xact_lock(${PAUSE_KEY});\n`,
+				},
+			]);
+			let outcome: Promise<string> | undefined;
+
+			await holdingAdvisoryLock(database, PAUSE_KEY, async (holder) => {
+				outcome = outcomeOf(applyMigrations(database.pool, folder));
+				await waitUntilBlocked(holder, "advisory");
+				appendFileSync(
+					join(folder, firstFile),
+					"-- changed while running\n",
+				);
+			});
+
+			expect(await outcome).toContain(changedDuringRun);
+			expect(await history(database)).toHaveLength(realCount + 1);
+			expect(await lockIsFree(database)).toBe(true);
+		},
+	);
+
+	// A migration fictícia adultera o registro anterior, dentro da transação.
+	it.each([
+		["hash", `SET "hash" = 'tampered'`],
+		["date", `SET "created_at" = "created_at" - 1`],
+	])(
+		"rejects a database record whose %s differs from the validated copy",
+		async (column, change) => {
+			const database = await emptyDatabase(`record_${column}`);
+			await applyMigrations(database.pool);
+			const folder = migrationsCopy([
+				{
+					...newer,
+					sql: `UPDATE "drizzle"."__drizzle_migrations" ${change};\n`,
+				},
+			]);
+
+			await expect(
+				applyMigrations(database.pool, folder),
+			).rejects.toThrow(recordMismatch);
+			expect(await lockIsFree(database)).toBe(true);
+		},
+	);
+
+	it(
+		"removes the private copy after success and failure",
+		lockTest,
+		async () => {
+			const database = await emptyDatabase("private_copy");
+			const folder = migrationsCopy([
+				{
+					...newer,
+					sql: `SELECT pg_advisory_xact_lock(${PAUSE_KEY});\n`,
+				},
+			]);
+			const temporary = mkdtempSync(
+				join(tmpdir(), "flowops-migrations-"),
+			);
+			folders.push(temporary);
+			// Só este processo passa a criar temporários na pasta vazia do teste.
+			for (const name of ["TMPDIR", "TEMP", "TMP"]) {
+				vi.stubEnv(name, temporary);
+			}
+			try {
+				let outcome: Promise<string> | undefined;
+				await holdingAdvisoryLock(
+					database,
+					PAUSE_KEY,
+					async (holder) => {
+						outcome = outcomeOf(
+							applyMigrations(database.pool, folder),
+						);
+						await waitUntilBlocked(holder, "advisory");
+						// Controle: durante a execução a cópia existe ali.
+						expect(readdirSync(temporary)).toEqual([
+							expect.stringMatching(/^flowops-applied-/),
+						]);
+					},
+				);
+				expect(await outcome).toBe("applied");
+				expect(readdirSync(temporary)).toEqual([]);
+
+				appendFileSync(join(folder, firstFile), "-- edited\n");
+				await expect(
+					applyMigrations(database.pool, folder),
+				).rejects.toThrow("o hash da migration na posição 1");
+				expect(readdirSync(temporary)).toEqual([]);
+			} finally {
+				vi.unstubAllEnvs();
+			}
+		},
+	);
 
 	it("applies each migration once when runs overlap", async () => {
 		const database = await emptyDatabase("overlap");
