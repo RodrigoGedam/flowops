@@ -82,11 +82,12 @@ detect() {
 	fi
 }
 
+# Uso: scan_text <arquivo> <local> [categoria a ignorar].
 scan_text() {
 	local category
 	detect "$1"
 	for category in "${hits[@]}"; do
-		report "$category" "$2"
+		[ "$category" = "${3:-}" ] || report "$category" "$2"
 	done
 }
 
@@ -143,7 +144,7 @@ check_encoding() {
 }
 
 check_index() {
-	local top entry meta oid path
+	local top entry meta oid path ignored
 	top="$(git rev-parse --show-toplevel)" || fail 'git rev-parse'
 	cd "$top" || fail cd
 	git ls-files -s -z >"$tmp/entries" || fail 'git ls-files'
@@ -161,7 +162,12 @@ check_index() {
 		# Lê o objeto do índice, não o arquivo da pasta: é ele que vai para o commit.
 		git cat-file blob "$oid" >"$tmp/blob" || fail 'git cat-file'
 		check_encoding "$path"
-		scan_text "$tmp/blob" "$where"
+		# O lockfile é gerado a partir do registro npm e traz e-mails públicos de
+		# mantenedores em avisos "deprecated". Só o da raiz (caminho exato) deixa de
+		# ter e-mail apontado; a busca por segredos continua valendo nele.
+		ignored=''
+		[ "$path" != 'pnpm-lock.yaml' ] || ignored=email
+		scan_text "$tmp/blob" "$where" "$ignored"
 	done 3<"$tmp/entries"
 	# "git status" também mostra os não rastreados: o nome deles precisa passar aqui antes.
 	git ls-files -z --others --exclude-standard >"$tmp/untracked" || fail 'git ls-files'

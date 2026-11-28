@@ -146,6 +146,27 @@
 	expect 1 'settings local na raiz no histórico' 'forbidden-path .claude/settings.local.json' bash "$script" history
 	expect 1 'skills locais na raiz no histórico' 'forbidden-path .claude/skills/SKILL.md' bash "$script" history
 
+	# Só o lockfile da raiz é isento, e só da busca por e-mail.
+	new_repo root-lockfile
+	printf 'deprecated: contact %s
+' "$mail" > pnpm-lock.yaml
+	git add pnpm-lock.yaml
+	expect 0 'e-mail no lockfile da raiz' '' bash "$script" index
+	git commit -q -m 'test: root lockfile'
+	expect 0 'histórico com e-mail no lockfile da raiz' '' bash "$script" history
+
+	new_repo nested-lockfile
+	mkdir app
+	printf 'deprecated: contact %s
+' "$mail" > app/pnpm-lock.yaml
+	git add app/pnpm-lock.yaml
+	expect 1 'e-mail em lockfile de subpasta' 'email app/pnpm-lock.yaml' bash "$script" index
+
+	new_repo secret-lockfile
+	echo "$fake" > pnpm-lock.yaml
+	git add pnpm-lock.yaml
+	expect 1 'segredo no lockfile da raiz' 'secret pnpm-lock.yaml' bash "$script" index
+
 	new_repo format
 	mkdir scripts "$base/format-bin"
 	cp -- "$script" scripts/check-hygiene.sh
