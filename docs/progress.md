@@ -257,19 +257,22 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (27/11/2026)
+## Próxima sessão — ponto de retomada (28/11/2026)
 
-- Estado: etapa 0 concluída (0.1 a 0.4) e 1.1 concluída e validada. A 1.1 permaneceu na branch dela até o merge local autorizado, com árvore limpa, sem remote e sem push.
-- Próxima ação: o tech lead escreve `docs/work-orders/1.2.md` (TypeScript, ESLint, Vitest e build na raiz; backlog 1.2) e apresenta ao Rodrigo para aprovação antes do despacho.
-- Pré-trabalho da 1.2, que são os achados baixos da inspeção da 1.1:
-    - R12-01: `format-check.sh` deve rodar todos os lotes do xargs (filho sai com 1, não 255, e o pior código fica registrado);
-    - R12-02: autoteste do `format-check.sh` (lista vazia, árvore divergente, caminho fora do índice, repasse do código), mais `.claude/` na raiz no autoteste de higiene;
-    - R12-03: o `AGENTS.md` exige `git commit -F` com o arquivo conferido, no mesmo ambiente, sem `--author` nem variáveis `GIT_*` de autoria;
-    - R12-04: a nota técnica 1.1 aponta `SECRET_RE`, `EMAIL_RE` e `ALLOWED_RE` como o lugar dos padrões.
-- Roteamento da 1.2: Codex GPT-6.2 Sol medium constrói; Claude Sonnet 5.5 medium inspeciona em sessão nova (runner `inspect --builder codex`; o inspetor não tem shell, então o tech lead roda as provas num clone descartável).
-- A 1.2 é a primeira subetapa em worktree próprio (plano §10.1 e §11), na branch `etapa/1.2-typescript-lint-testes`. O merge na `main` local exige o Rodrigo.
-- A publicação no GitHub (remote, push, secret scanning e push protection) fica para depois da 1.3, com autorização explícita.
-- Limite: no máximo 2 rodadas de correção por worker; depois disso, o Rodrigo decide.
+- Estado: etapa 0, 1.1, 1.2 e 1.3 concluídas e validadas. A `main` está em `33368b8`, local e em <https://github.com/RodrigoGedam/flowops> (público, com secret scanning e push protection).
+- 1.4 (Banco local e migrations): em andamento. A branch `etapa/1.4-banco-e-migrations` está só no local, no worktree `../FlowOps-1.4`, e o HEAD é o commit deste registro.
+    - O tech lead provou `e5821ca` num clone limpo, com tudo saindo com 0.
+    - A conferência final do Codex saiu APPROVED, com backlog. Detalhes no "Registro do tech lead após a rodada extra".
+- Próxima ação: pedir ao Rodrigo a autorização para o push da branch e o PR "1.4 — Banco local e migrations". Depois:
+    1. conferir `gh pr checks` nos jobs `verify` e `integration`. É a primeira execução do `integration` no Linux; se falhar, diagnosticar antes de qualquer correção;
+    2. apresentar ao Rodrigo e, com a aprovação dele, fazer o fast-forward local da `main`, rodar `history` e `index` e fazer o push autorizado da `main`. Nunca usar o botão de merge do GitHub;
+    3. remover o worktree `../FlowOps-1.4`;
+    4. escrever a ordem da 1.5, levando em conta o backlog FLOW-14-B01 a B05 e o fim do `toolchain-canary`.
+- Ambiente (Windows):
+    - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`), porque o `corepack pnpm` divide caminhos com espaço;
+    - o Docker Desktop precisa estar aberto para as provas de banco. Use sempre um projeto Compose isolado, `-p <nome>`, e só ele pode receber `down -v`;
+    - a memória do sistema é curta (12 GB), e contêineres de outros projetos sobem com o Docker.
+- Limites: no máximo 2 rodadas de correção por worker; uma rodada extra só com decisão do Rodrigo. Nada de push, merge ou operação destrutiva sem a autorização explícita dele.
 
 ## 1.2 — TypeScript, lint e testes
 
