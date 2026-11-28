@@ -314,3 +314,24 @@
 - Pendências, riscos e limitações: `typecheck` emite as saídas dos pacotes. A configuração do Vitest segue verificada por lint tipado e carregada na execução dos testes. A reinspeção e a aprovação do Rodrigo continuam pendentes.
 - Próxima ação recomendada: conferir as evidências do clone no Orca e encaminhar o diff para reinspeção.
 - Estado: em andamento.
+
+### Reinspeção da 1.2 — correção 2 de 2
+
+- Data: 28/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.2, achados I12R-01 e I12R-02.
+- Branch e commit: `etapa/1.2-typescript-lint-testes`, base `69e5fe42cf00b1d28c4c2144a1903479e3b12cd7`. O commit da rodada introduz este registro.
+- Objetivo e critérios de aceitação: o autoteste precisa exigir o maior código entre três lotes e rejeitar as duas mutações de agregação. A nota técnica precisa expor a lacuna de checagem do Vitest.
+- Alterações realizadas: 130 arquivos geram três lotes. O substituto retorna `1, 2, 1`. O cenário exige código 2 e confere a sequência inteira de chamadas.
+- Arquivos relevantes: `scripts/check-hygiene-test.sh` e `docs/technical/1.2-typescript-lint-testes.md`.
+- Decisões e ADRs: o tech lead aceitou os dois achados da reinspeção. A inclusão dos tipos do Node.js continua para uma subetapa posterior, provavelmente a 1.5.
+- Documento técnico: [1.2 — TypeScript, lint e testes](technical/1.2-typescript-lint-testes.md), com a limitação explícita dos três comandos para `vitest.config.ts`.
+- Worker e revisor: Codex GPT-6.2 Sol medium, observado nos metadados da sessão. A ordem prevê Claude Sonnet 5.5 medium para revisão. O despacho trouxe o resultado REVISE da reinspeção. Os metadados dessa execução estão pendentes.
+- Comandos de validação e resultados reais:
+    - `pnpm install --frozen-lockfile` e a higiene `history` na base saíram com 0.
+    - `bash -n` nos scripts saiu com 0. O autoteste original saiu com 0 e 39 casos aprovados. Nas cópias descartáveis de `format-check.sh`, as mutações “primeiro código vence” e “último código vence” fizeram o autoteste sair com 1 em cada caso. A sequência `1, 2, 1` passou nas duas cópias e o único cenário reprovado foi o do maior código, que recebeu 1 em vez de 2. As mutações ficaram restritas às cópias e foram descartadas.
+    - A troca temporária de `include` por `incldue` em `vitest.config.ts` saiu com 0 em `typecheck`, `lint` e `test`. O Vitest executou dois testes. O arquivo foi restaurado.
+    - A higiene do commit e a verificação do clone do HEAD ficam vinculadas ao hash no relatório de conclusão do Orca.
+- Último commit verde antes deste registro: `69e5fe42cf00b1d28c4c2144a1903479e3b12cd7`.
+- Pendências, riscos e limitações: a checagem de tipos de `vitest.config.ts` depende da futura inclusão dos tipos do Node.js. A rodada aguarda a decisão do Rodrigo.
+- Próxima ação recomendada: encaminhar o hash e os resultados da última rodada ao Rodrigo para validação e decisão.
+- Estado: em andamento.

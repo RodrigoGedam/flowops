@@ -153,15 +153,15 @@
 	cat > "$base/format-bin/pnpm" <<'STUB'
 #!/usr/bin/env bash
 echo 'prettier substituto executado'
+code=1
 if [[ -n ${FORMAT_BATCH_LOG:-} ]]; then
-	if [[ ! -s "$FORMAT_BATCH_LOG" ]]; then
-		echo 1 >> "$FORMAT_BATCH_LOG"
-		exit 1
+	mapfile -t calls < "$FORMAT_BATCH_LOG"
+	if (( ${#calls[@]} == 1 )); then
+		code=2
 	fi
-	echo 2 >> "$FORMAT_BATCH_LOG"
-	exit 2
+	printf '%s\n' "$code" >> "$FORMAT_BATCH_LOG"
 fi
-exit 1
+exit "$code"
 STUB
 	chmod +x "$base/format-bin/pnpm"
 	git rm -q -f ok.txt
@@ -174,18 +174,19 @@ STUB
 	expect 2 'formatação com caminho fora do índice' 'somente caminhos de arquivos no índice' bash "$format_script" -- missing.txt
 	expect 1 'formatação repassa código 1 do Prettier' 'prettier substituto executado' env PATH="$base/format-bin:$PATH" bash "$format_script"
 
-	# Mais de 6.000 bytes de argumentos garantem que o xargs precise de outro lote.
+	# Mais de 12.000 bytes de argumentos obrigam o xargs a abrir um terceiro lote.
 	printf -v long_name '%0100d' 0
-	for ((i = 1; i <= 70; i++)); do
+	for ((i = 1; i <= 130; i++)); do
 		touch -- "$i-$long_name.txt"
 	done
 	git add -- ./*.txt
 	batch_log="$base/format-batches"
+	: > "$batch_log"
 	expect 2 'formatação repassa o maior código dos lotes' 'prettier substituto executado' env PATH="$base/format-bin:$PATH" FORMAT_BATCH_LOG="$batch_log" bash "$format_script"
-	if [[ $(cat "$batch_log") == $'1\n2' ]]; then
-		echo 'ok: formatação executa o lote seguinte mesmo após falha'
+	if [[ $(cat "$batch_log") == $'1\n2\n1' ]]; then
+		echo 'ok: formatação executa os três lotes na ordem esperada'
 	else
-		echo 'FALHOU: formatação não executou os dois lotes esperados'
+		echo 'FALHOU: formatação não executou os três lotes na ordem esperada'
 		failed=1
 	fi
 
