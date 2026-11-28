@@ -16,9 +16,14 @@ docker compose up -d --wait
 pnpm db:migrate
 ```
 
-`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade. Escreva o host antes do nome do banco: os parâmetros `host` e `hostaddr` são recusados.
+`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade. Há regras para a `DATABASE_URL`:
 
-Numa falha, o comando mostra a etapa e, se houver, o código (SQLSTATE ou errno), sem o texto do driver nem do servidor. Para um erro de SQL, veja `docker compose logs postgres`.
+- host, porta, usuário e senha vão antes do nome do banco, em `postgres://usuario:senha@host:porta/banco`;
+- na query, **só** `sslmode` e `application_name` são aceitos;
+- sem espaços nas pontas; no meio, escreva `%20`;
+- sem socket Unix.
+
+Numa falha, o comando mostra a etapa e, se houver, o código (SQLSTATE do servidor ou um erro de rede conhecido; o restante aparece como `desconhecido`), sem o texto do driver nem do servidor. Para um erro de SQL, veja `docker compose logs postgres`.
 
 A senha em `docker-compose.yml` e em `.env.example` é fictícia e vale só para o banco local e o do CI. A porta é publicada só em `127.0.0.1`.
 
@@ -50,7 +55,8 @@ Antes de aplicar, o `db:migrate` exige que o que está no banco seja o começo d
 
 - **Hash diferente:** restaure o arquivo da migration aplicada e faça a mudança numa migration nova.
 - **Journal fora de ordem ou data diferente:** uma migration mais antiga entrou depois (por exemplo, vinda de outra branch). Apague a que ainda não foi aplicada e gere de novo.
-- **Arquivos mudaram durante a execução:** o banco já pode ter sido alterado. Compare os arquivos com o que foi aplicado antes de rodar de novo; num banco local descartável, recrie.
+- **Arquivos mudaram durante a execução:** o banco recebeu no máximo a versão validada, que pode não ser mais a dos arquivos. Compare os dois antes de rodar de novo; num banco local descartável, recrie.
+- **Banco não confere depois da migração:** algo alterou a tabela de controle durante a execução. Revise o banco antes de continuar.
 - **Banco local descartável:** `docker compose down -v` apaga os dados deste projeto e permite migrar do zero.
 
 Duas execuções simultâneas entram em fila: a segunda espera a primeira terminar.

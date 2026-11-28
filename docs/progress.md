@@ -490,3 +490,38 @@
     - Socket Unix sem suporte. A conferência posterior detecta a divergência, mas não desfaz a migração. Demais limitações na nota técnica.
 - Próxima ação recomendada: o tech lead prova o novo HEAD. Não há outra rodada de correção; o Rodrigo decide sobre o que restar. O CI continua dependendo de push e PR autorizados.
 - Estado: em andamento.
+
+### 1.4 — Inspeção e correção, rodada extra (3, última)
+
+- Data: 28/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.4, achados R3-01 a R3-07.
+- Branch e commit: `etapa/1.4-banco-e-migrations`, base `6d6efa2`. Correções em `37921f2` (limpeza, parte do 07), `bcd57c7` (01, 02 e o restante do 07), `4fe861a` (03, 04 e 05) e `e6208b0` (06). O commit de documentação é o que introduz este registro.
+- Objetivo e critérios de aceitação: a reinspeção do Codex depois da rodada 2 retornou REVISE com sete achados, nenhum alto. Em 28/11/2026 o Rodrigo decidiu por **uma rodada extra, além das duas previstas, a última**, com escopo fechado nesses sete.
+- Alterações realizadas:
+    - 01 e 02: sob a trava, as migrations são copiadas para um temporário privado; a cópia é validada e entregue ao migrator; o banco é conferido (datas e hashes) contra ela; a comparação com a pasta original só diagnostica edição concorrente; a cópia é removida no `finally`.
+    - 03, 04 e 05: `DATABASE_URL` sem espaço nas pontas, query limitada a `sslmode` e `application_name`, host decodificado sem `/` inicial nem `%`; o driver recebe o texto conferido.
+    - 06: só saem códigos de uma lista; o resto vira `desconhecido`.
+    - 07: testes de trava com limite explícito; cada pool tem prazo para encerrar, e o contêiner para mesmo assim.
+- Arquivos relevantes: `packages/database/src/` (`migrate.ts`, `database-url.ts`, `errors.ts`, `testing/` e os testes), `packages/database/README.md` e a nota técnica.
+- Decisões e ADRs: sem ADR novo e sem dependência nova. O `pg-connection-string` é carregado só nos testes, a partir do `pg`.
+- Documento técnico (docs/technical/): [1.4 — Banco local e migrations](technical/1.4-banco-e-migrations.md).
+- Worker e revisor (modelo/esforço pedido e observado): worker pedido Claude Sonnet 5.5 medium (ordem 1.4); observado `claude-sonnet-5-5`, com `CLAUDE_EFFORT=medium` no ambiente da sessão. Reinspetor previsto: Codex; o modelo observado dele não foi informado ao worker.
+- Prova do HEAD anterior, feita pelo tech lead num clone limpo de `6d6efa2`, conforme repassada ao worker: tudo saiu com 0, com `test` 19, `test:integration` 17 e `db:migrate` duas vezes.
+- Comandos de validação e resultados reais:
+    - Antes dos quatro commits, `index`, `identity` e `message` saíram com 0; depois, `history` saiu com 0. As mensagens começam sem BOM.
+    - Clone limpo, em cada um dos quatro commits: `install`, `format:check`, `lint`, `typecheck`, `test`, `build`, `db:check` e `test:integration` saíram com 0.
+    - Em `e6208b061fa1303713086b6936d18be99a83a819`: também `index`, autoteste (43 casos), `history`, `up -d --wait` no projeto `flowops-proof-1-4` e `db:migrate` duas vezes, com 0; `test` 60 e `test:integration` 22.
+    - Erros propositais no mesmo clone, desfeitos sem commit:
+        - 01 e 02: `db:migrate` com só a data alterada e com o SQL substituído durante a espera, 1 em cada, sem aplicar nada. `test:integration` 1 com o migrator lendo a pasta original, com a cópia feita antes da trava, sem conferir o banco, conferindo só o hash, sem comparar as pastas e sem remover a cópia.
+        - 03 a 05: `db:migrate` com `port`, `user`, `password`, `host` ou parâmetro desconhecido na query, espaço inicial ou final e host `%2F` ou `%25`, 1 em cada, sem imprimir o valor; com `sslmode` e `application_name`, 0. Sem a allowlist, sem a recusa de espaços ou sem a do host, `test` 1.
+        - 06: senha errada (`28P01`), banco inexistente (`3D000`), porta fechada (`ECONNREFUSED`) e SQL com erro (`42P01`), 1 em cada; imprimindo qualquer código ou sem separar a origem, `test` 1.
+        - 07: teste da trava 7 segundos mais lento, 0; o mesmo com limite de 5 segundos, 1. Conexão nunca devolvida num pool do teste e no pool do servidor, `test:integration` 1 em cada, com o prazo estourado, sem estouro de hook, contêiner já removido ainda durante o processo e nenhum temporário restante. Sem o prazo no código, `test` 1. Falha induzida no teste da trava, 1.
+    - Repetidos das rodadas anteriores: coluna editada à mão (`db:check` 0, `test:integration` 1); hash alterado e journal fora de ordem, 1; sem a validação, 1; contêiner padrão, 1; URLs inválidas, 1; espera da trava por 12 segundos, 0; sem a trava, 1; sem o listener, `test` e `test:integration` 1; imprimindo a mensagem do driver, `test` 1; drift (duas vezes), renomeação, snapshot e expectativa errada, 1. Restaurado, tudo 0; `down -v` 0, sem restos do projeto de prova.
+    - Não executados: `gh pr checks` e `pnpm audit`.
+- Último commit verde antes deste registro: `e6208b0`.
+- Pendências, riscos e limitações:
+    - Continuam adiados para a ordem da 2.3a: R2-04 e R2-05.
+    - Uma migration ainda não aplicada que mude durante a espera pela trava é aplicada na versão nova, porque a cópia é feita depois da trava.
+    - O que a URL omite o driver completa com variáveis `PG*` ou padrões; os valores de `sslmode` não são conferidos; com espaço no meio da URL, a senha pode ser decodificada de outro jeito. Demais limitações na nota técnica.
+- Próxima ação recomendada: o tech lead prova o novo HEAD. Não há mais rodada de correção; o Rodrigo decide sobre o que restar. O CI continua dependendo de push e PR autorizados.
+- Estado: em andamento.
