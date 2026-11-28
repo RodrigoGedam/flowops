@@ -387,3 +387,9 @@
 - PR vermelho: [#2](https://github.com/RodrigoGedam/flowops/pull/2), rascunho, da branch descartável `tmp/1.3-ci-red`. O commit `0ce0505` acrescentou um arquivo TS fora do padrão e passou por `index`, `identity`, `message` e `history`. `gh pr checks 2`: `verify` fail (16 s). `Check formatting` falhou; install e higiene passaram; lint, typecheck, test e build foram pulados. O PR foi fechado sem merge e as branches remota e local foram apagadas.
 - Pendente: aprovação do Rodrigo e integração por fast-forward local da `main` seguido de push autorizado, sem o botão de merge do GitHub. Depois disso, o push na `main` dispara o CI de `push`.
 - Estado: em andamento, aguardando a aprovação do Rodrigo.
+
+### 1.3 — Integração (28/11/2026)
+
+- O Rodrigo aprovou a 1.3 em 28/11/2026. A `main` foi avançada em fast-forward até `f5e1de6`, com `history` e `index` saindo com 0 antes do push, e a `main` foi publicada. O PR #1 ficou como merged e o CI de push na `main` passou. O worktree `FlowOps-1.3` foi removido.
+- Estado: concluído e validado.
+- Próxima ação: a 1.4 ([ordem](work-orders/1.4.md), aprovada em 28/11/2026).
