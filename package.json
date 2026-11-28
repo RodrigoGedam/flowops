@@ -11,6 +11,7 @@
 		"lint": "eslint .",
 		"typecheck": "tsc -b && tsc -p tsconfig.tools.json",
 		"test": "vitest run",
+		"test:integration": "vitest run --config vitest.integration.config.ts",
 		"build": "tsc -b",
 		"db:migrate": "tsc -b packages/database && node --env-file-if-exists=.env packages/database/dist/migrate-cli.js",
 		"db:check": "tsc -b packages/database && node packages/database/dist/check-migrations.js"

@@ -6,5 +6,9 @@
 		"noEmit": true,
 		"types": ["node"]
 	},
-	"files": ["eslint.config.js", "packages/database/drizzle.config.ts"]
+	"files": [
+		"eslint.config.js",
+		"packages/database/drizzle.config.ts",
+		"vitest.integration.config.ts"
+	]
 }

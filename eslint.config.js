@@ -14,6 +14,7 @@ export default defineConfig(
 					allowDefaultProject: [
 						"eslint.config.js",
 						"vitest.config.ts",
+						"vitest.integration.config.ts",
 						"packages/database/drizzle.config.ts",
 					],
 					defaultProject: "tsconfig.base.json",

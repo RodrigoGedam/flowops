@@ -1,0 +1,56 @@
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { migrationsFolder } from "./migrate.js";
+import { databaseCanary } from "./schema.js";
+import { startTestDatabase, type TestDatabase } from "./testing/index.js";
+
+describe("database", () => {
+	let database: TestDatabase;
+
+	beforeAll(async () => {
+		database = await startTestDatabase();
+	});
+
+	afterAll(async () => {
+		// Se o beforeAll falhar, não há banco para parar.
+		await database?.stop();
+	});
+
+	it("applies every versioned migration", async () => {
+		const expected = readMigrationFiles({ migrationsFolder }).map(
+			(migration) => migration.hash,
+		);
+		const applied = await database.pool.query<{ hash: string }>(
+			"select hash from drizzle.__drizzle_migrations order by id",
+		);
+		const table = await database.pool.query<{ name: string | null }>(
+			"select to_regclass('public.database_canary')::text as name",
+		);
+
+		expect(expected.length).toBeGreaterThan(0);
+		expect(applied.rows.map((row) => row.hash)).toEqual(expected);
+		expect(table.rows).toEqual([{ name: "database_canary" }]);
+	});
+
+	it("generates a version 7 UUID when the id is omitted", async () => {
+		const rows = await database.db
+			.insert(databaseCanary)
+			.values({ label: "fictitious label" })
+			.returning({ id: databaseCanary.id });
+
+		// O primeiro dígito do terceiro grupo é a versão do UUID.
+		expect(rows[0]?.id).toMatch(
+			/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+		);
+	});
+
+	it("rejects a null label", async () => {
+		// SQL direto: os tipos do Drizzle nem deixariam escrever este insert, e o
+		// que se prova aqui é a regra do próprio banco. 23502 = not_null_violation.
+		await expect(
+			database.pool.query(
+				"insert into database_canary (label) values (null)",
+			),
+		).rejects.toMatchObject({ code: "23502", column: "label" });
+	});
+});
