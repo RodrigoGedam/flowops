@@ -525,3 +525,26 @@
     - O que a URL omite o driver completa com variáveis `PG*` ou padrões; os valores de `sslmode` não são conferidos; com espaço no meio da URL, a senha pode ser decodificada de outro jeito. Demais limitações na nota técnica.
 - Próxima ação recomendada: o tech lead prova o novo HEAD. Não há mais rodada de correção; o Rodrigo decide sobre o que restar. O CI continua dependendo de push e PR autorizados.
 - Estado: em andamento.
+
+### 1.4 — Registro do tech lead após a rodada extra (28/11/2026)
+
+- HEAD: `e5821ca`. A worker não concluiu a prova desse HEAD por falta de memória no sistema; a prova completa dela vale para `e6208b0`, o último commit de código.
+- Evidências do tech lead (Claude Opus 5.5):
+    - Clone descartável de `e5821ca`, no Git Bash. Todos saíram com 0:
+        - `pnpm install --frozen-lockfile`, `bash scripts/check-hygiene.sh index`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`;
+        - `pnpm test` (60 testes), `pnpm build`, `pnpm db:check`, `bash scripts/check-hygiene-test.sh` e `history`;
+        - `docker compose -p flowops-tl-1-4 up -d --wait`, `pnpm db:migrate` duas vezes, `pnpm test:integration` (22 testes) e `down -v`.
+    - Nenhum assunto de commit entre `33368b8` e `e5821ca` tem BOM.
+- Inspeções (Codex, pedido GPT-6.2 Sol medium; o runner não informou o modelo observado):
+    - Inspeção inicial: REVISE, 6 achados (FLOW-14-01 a 06), corrigidos na rodada 1.
+    - Reinspeção 1: REVISE, 6 achados (R2-01 a 06). Na rodada 2, R2-01, 02, 03 e 06 foram corrigidos; R2-04 e R2-05 foram adiados para a 2.3a.
+    - Reinspeção 2: REVISE, 7 achados (R3-01 a 07). Foram corrigidos numa rodada extra decidida pelo Rodrigo, com escopo fechado: um achado novo só reabre a correção se for alto.
+    - Conferência final, só dos R3: APPROVED, com os 7 resolvidos e nenhum achado alto. O runner registrou a execução como `failed`, porque a regra dele não aceita APPROVED com achados médios em aberto; aqui esses achados médios são os do backlog abaixo, por decisão do Rodrigo.
+- Backlog para ordem futura, antes do uso do migrator com credenciais reais, ou seja, antes da 6.3; parte cabe na 1.5 ou na 2.3a:
+    - FLOW-14-B01 (média): variáveis `PG*` (`PGPORT`, `PGOPTIONS`) completam ou alteram a conexão do CLI.
+    - FLOW-14-B02 (média): `sslmode` aceita qualquer valor, inclusive `no-verify`.
+    - FLOW-14-B03 (baixa): espaço literal na URL faz a senha com `%2F` ser decodificada de outro jeito.
+    - FLOW-14-B04 (baixa): um SQLSTATE inventado pelo servidor, com formato válido, aparece no diagnóstico.
+    - FLOW-14-B05 (média): uma `tag` do journal editada à mão pode apontar para fora da cópia validada.
+    - R2-04 e R2-05 (2.3a): enum fora do `search_path` e `CHECK` na comparação de catálogo.
+- Estado: em andamento, aguardando a aprovação do Rodrigo, o push da branch e o PR (CI) autorizados e a integração por fast-forward.
