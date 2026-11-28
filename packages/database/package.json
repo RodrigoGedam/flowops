@@ -1,0 +1,25 @@
+{
+	"name": "@flowops/database",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/client.d.ts",
+			"default": "./dist/client.js"
+		},
+		"./testing": {
+			"types": "./dist/testing/index.d.ts",
+			"default": "./dist/testing/index.js"
+		}
+	},
+	"dependencies": {
+		"drizzle-orm": "0.45.4",
+		"pg": "8.23.1"
+	},
+	"devDependencies": {
+		"@testcontainers/postgresql": "12.2.2",
+		"@types/node": "24.19.4",
+		"@types/pg": "8.23.1",
+		"drizzle-kit": "0.31.11"
+	}
+}

@@ -1,4 +1,7 @@
 {
 	"files": [],
-	"references": [{ "path": "./packages/toolchain-canary" }]
+	"references": [
+		{ "path": "./packages/database" },
+		{ "path": "./packages/toolchain-canary" }
+	]
 }

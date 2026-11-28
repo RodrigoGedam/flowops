@@ -4,3 +4,6 @@ dist/
 coverage/
 *.log
 *.tsbuildinfo
+# Gerado pelo drizzle-kit: precisa ficar byte a byte igual à saída do gerador,
+# porque o db:check compara a cópia regenerada com o original.
+packages/database/migrations/

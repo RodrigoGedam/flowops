@@ -11,9 +11,12 @@
 		"lint": "eslint .",
 		"typecheck": "tsc -b && tsc -p tsconfig.tools.json",
 		"test": "vitest run",
-		"build": "tsc -b"
+		"build": "tsc -b",
+		"db:migrate": "tsc -b packages/database && node --env-file-if-exists=.env packages/database/dist/migrate-cli.js",
+		"db:check": "tsc -b packages/database && node packages/database/dist/check-migrations.js"
 	},
 	"devDependencies": {
+		"@types/node": "24.19.4",
 		"eslint": "10.15.0",
 		"eslint-config-prettier": "10.1.9",
 		"prettier": "3.10.0",

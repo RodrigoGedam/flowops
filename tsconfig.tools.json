@@ -3,7 +3,8 @@
 	"compilerOptions": {
 		"allowJs": true,
 		"checkJs": true,
-		"noEmit": true
+		"noEmit": true,
+		"types": ["node"]
 	},
-	"files": ["eslint.config.js"]
+	"files": ["eslint.config.js", "packages/database/drizzle.config.ts"]
 }

@@ -1,0 +1,37 @@
+# Banco local de desenvolvimento. Não serve para produção.
+services:
+    postgres:
+        # Mesma tag de POSTGRES_IMAGE em packages/database/src/testing/postgres-image.ts.
+        image: postgres:18.7-alpine
+        environment:
+            POSTGRES_USER: flowops
+            # Senha fictícia, só para o banco local e o do CI.
+            POSTGRES_PASSWORD: flowops_dev_password
+            POSTGRES_DB: flowops
+        ports:
+            # 127.0.0.1 aceita só conexões desta máquina. Sem ele, a rede local
+            # alcançaria um banco com senha conhecida.
+            - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+        volumes:
+            # No PostgreSQL 18 a imagem guarda os dados em uma subpasta deste caminho.
+            - postgres-data:/var/lib/postgresql
+        healthcheck:
+            # -h 127.0.0.1: o servidor temporário da inicialização não atende por TCP,
+            # então o serviço só fica saudável quando o banco definitivo responde.
+            test:
+                [
+                    "CMD",
+                    "pg_isready",
+                    "-h",
+                    "127.0.0.1",
+                    "-U",
+                    "flowops",
+                    "-d",
+                    "flowops",
+                ]
+            interval: 2s
+            timeout: 3s
+            retries: 30
+
+volumes:
+    postgres-data:

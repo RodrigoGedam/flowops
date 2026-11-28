@@ -1,3 +1,11 @@
 packages:
     - "apps/*"
     - "packages/*"
+
+# Nenhum script de instalação de terceiros roda: o pnpm exige a decisão explícita,
+# e as ferramentas funcionam sem eles (ver docs/technical/1.4-banco-e-migrations.md).
+allowBuilds:
+    cpu-features: false
+    esbuild: false
+    protobufjs: false
+    ssh2: false

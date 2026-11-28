@@ -1,0 +1,14 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"rootDir": "src",
+		"outDir": "dist",
+		"tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
+		"types": ["node"],
+		// Os .d.ts do drizzle-orm citam drivers de outros bancos, que não instalamos.
+		// Isto pula só a checagem de arquivos .d.ts; o nosso código segue em strict.
+		"skipLibCheck": true
+	},
+	"include": ["src/**/*.ts"]
+}
