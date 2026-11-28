@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "./client.js";
@@ -31,6 +32,35 @@ describe("database", () => {
 		expect(expected.length).toBeGreaterThan(0);
 		expect(applied.rows.map((row) => row.hash)).toEqual(expected);
 		expect(table.rows).toEqual([{ name: "database_canary" }]);
+	});
+
+	it("publishes the port on the loopback address only", () => {
+		// Pergunta ao próprio Docker o que ficou publicado.
+		const output = execFileSync(
+			"docker",
+			[
+				"inspect",
+				"--format",
+				"{{json .NetworkSettings.Ports}}",
+				database.containerId,
+			],
+			{ encoding: "utf8" },
+		);
+		const ports = JSON.parse(output) as Record<
+			string,
+			{ HostIp: string; HostPort: string }[] | null
+		>;
+		const published = Object.values(ports).flatMap(
+			(bindings) => bindings ?? [],
+		);
+		const url = new URL(database.connectionString);
+
+		expect(published).toEqual([
+			{ HostIp: "127.0.0.1", HostPort: url.port },
+		]);
+		expect(url.hostname).toBe("127.0.0.1");
+		// Compara como booleano para uma falha não imprimir a senha.
+		expect(/^[0-9a-f]{48}$/.test(url.password)).toBe(true);
 	});
 
 	it("generates a version 7 UUID when the id is omitted", async () => {

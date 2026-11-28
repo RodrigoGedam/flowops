@@ -1,18 +1,29 @@
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
+import { randomBytes } from "node:crypto";
 import { createDatabase, type DatabaseConnection } from "../client.js";
 import { applyMigrations } from "../migrate.js";
+import {
+	LOOPBACK_HOST,
+	LoopbackPostgreSqlContainer,
+} from "./loopback-postgres-container.js";
 import { POSTGRES_IMAGE } from "./postgres-image.js";
 
 export type TestDatabase = Pick<DatabaseConnection, "db" | "pool"> & {
 	connectionString: string;
+	containerId: string;
 	stop: () => Promise<void>;
 };
 
 export async function startTestDatabase(): Promise<TestDatabase> {
 	// Contêiner descartável: o teste parte de um banco vazio e o apaga no fim.
 	// Nada gravado vaza para outro arquivo de teste nem para o banco de desenvolvimento.
-	const container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
-	const connectionString = container.getConnectionUri();
+	const container = await new LoopbackPostgreSqlContainer(POSTGRES_IMAGE)
+		// Senha nova a cada contêiner: não há credencial fixa para adivinhar.
+		.withPassword(randomBytes(24).toString("hex"))
+		.start();
+	// "localhost" pode apontar para IPv6, onde a porta não foi publicada.
+	const url = new URL(container.getConnectionUri());
+	url.hostname = LOOPBACK_HOST;
+	const connectionString = url.toString();
 	const database = createDatabase(connectionString);
 	const stop = async () => {
 		// As conexões fecham antes: derrubar o servidor com elas abertas gera erros.
@@ -28,5 +39,11 @@ export async function startTestDatabase(): Promise<TestDatabase> {
 		await stop();
 		throw error;
 	}
-	return { db: database.db, pool: database.pool, connectionString, stop };
+	return {
+		db: database.db,
+		pool: database.pool,
+		connectionString,
+		containerId: container.getId(),
+		stop,
+	};
 }
