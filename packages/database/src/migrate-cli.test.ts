@@ -1,0 +1,102 @@
+// Testa a fronteira do db:migrate: o que o processo escreve quando o driver falha.
+import { createServer, type AddressInfo, type Server } from "node:net";
+import { Client } from "pg";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// Texto fictício que faz o papel de um dado sensível vindo do servidor.
+const marker = "fictitious-marker";
+
+const servers: Server[] = [];
+
+// Servidor mínimo: fala só o bastante do protocolo do PostgreSQL para o driver
+// receber um erro com o código e o texto escolhidos. Não precisa de Docker.
+async function failingServer(code: string): Promise<string> {
+	const fields = Buffer.from(`SFATAL\0C${code}\0M${marker}\0\0`);
+	const header = Buffer.alloc(5);
+	header.write("E");
+	// O tamanho declarado inclui os 4 bytes dele mesmo.
+	header.writeInt32BE(fields.length + 4, 1);
+	const server = createServer((socket) => {
+		socket.once("data", () => socket.end(Buffer.concat([header, fields])));
+	});
+	servers.push(server);
+	await new Promise<void>((resolve) =>
+		server.listen(0, "127.0.0.1", resolve),
+	);
+	const { port } = server.address() as AddressInfo;
+	return `postgres://flowops:${marker}@127.0.0.1:${port}/flowops`;
+}
+
+// Executa o módulo real do CLI e junta tudo o que iria para o stderr.
+async function runCli(url: string) {
+	const written: string[] = [];
+	vi.spyOn(console, "error").mockImplementation((...values) => {
+		written.push(values.map(String).join(" "));
+	});
+	vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+		written.push(String(chunk));
+		return true;
+	});
+	vi.stubEnv("DATABASE_URL", url);
+	const previous = process.exitCode;
+	try {
+		// O CLI roda ao ser importado; limpar o cache faz rodar de novo.
+		vi.resetModules();
+		await import("./migrate-cli.js");
+		return { stderr: written.join("\n"), exitCode: process.exitCode };
+	} finally {
+		// Sem restaurar, o código de erro do CLI reprovaria a execução dos testes.
+		process.exitCode = previous;
+	}
+}
+
+describe("db:migrate output", () => {
+	afterEach(async () => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+		await Promise.all(
+			servers
+				.splice(0)
+				.map((server) => new Promise((done) => server.close(done))),
+		);
+	});
+
+	it("receives the server text inside the driver error", async () => {
+		// Controle: sem isto, os testes abaixo passariam mesmo sem o texto existir.
+		const client = new Client({
+			connectionString: await failingServer("28P01"),
+		});
+
+		await expect(client.connect()).rejects.toThrow(marker);
+	});
+
+	it("prints the stage and the code, never the driver text", async () => {
+		const result = await runCli(await failingServer("28P01"));
+
+		expect(result).toEqual({
+			stderr: "Falha ao aplicar as migrations (etapa: conexão, código: 28P01)",
+			exitCode: 1,
+		});
+	});
+
+	it("drops a code that is not an SQLSTATE or errno", async () => {
+		const result = await runCli(await failingServer(marker));
+
+		expect(result).toEqual({
+			stderr: "Falha ao aplicar as migrations (etapa: conexão)",
+			exitCode: 1,
+		});
+	});
+
+	it("keeps the messages written by the project", async () => {
+		const result = await runCli(
+			`postgres://127.0.0.1/flowops?host=${marker}`,
+		);
+
+		expect(result.exitCode).toBe(1);
+		expect(result.stderr).toContain(
+			"(etapa: configuração): DATABASE_URL inválida",
+		);
+		expect(result.stderr).not.toContain(marker);
+	});
+});

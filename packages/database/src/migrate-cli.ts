@@ -1,26 +1,29 @@
 import { createDatabase } from "./client.js";
 import { parseDatabaseUrl } from "./database-url.js";
-import { applyMigrations } from "./migrate.js";
+import { ProjectError, safeErrorCode } from "./errors.js";
+import {
+	applyMigrations,
+	migrationsFolder,
+	type MigrationStage,
+} from "./migrate.js";
 
-// A URL carrega a senha: nenhuma mensagem daqui a imprime, nem o objeto de erro inteiro.
+let stage: MigrationStage | "configuração" = "configuração";
+
+// Mensagens do driver e do servidor podem repetir dados da conexão ou o SQL: nunca
+// são impressas. Saem a etapa, um código conferido e o texto escrito pelo projeto.
 function describe(error: unknown): string {
-	let cause = error;
-	// O Drizzle embrulha o erro do driver; a causa mais interna diz o que houve.
-	while (cause instanceof Error && cause.cause instanceof Error) {
-		cause = cause.cause;
-	}
-	if (!(cause instanceof Error)) {
-		return "erro desconhecido";
-	}
-	// Alguns erros de conexão vêm sem mensagem; o código (ex.: ECONNREFUSED) os identifica.
-	const code = "code" in cause ? `${String(cause.code)} ` : "";
-	return `${code}${cause.message}`.trim();
+	const code = safeErrorCode(error);
+	const where = code ? `etapa: ${stage}, código: ${code}` : `etapa: ${stage}`;
+	const detail = error instanceof ProjectError ? `: ${error.message}` : "";
+	return `Falha ao aplicar as migrations (${where})${detail}`;
 }
 
 async function main(): Promise<void> {
 	const database = createDatabase(parseDatabaseUrl(process.env.DATABASE_URL));
 	try {
-		await applyMigrations(database.pool);
+		await applyMigrations(database.pool, migrationsFolder, (next) => {
+			stage = next;
+		});
 	} finally {
 		await database.close();
 	}
@@ -30,6 +33,6 @@ async function main(): Promise<void> {
 try {
 	await main();
 } catch (error) {
-	console.error(`Falha ao aplicar as migrations: ${describe(error)}`);
+	console.error(describe(error));
 	process.exitCode = 1;
 }
