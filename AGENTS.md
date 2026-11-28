@@ -61,10 +61,10 @@ Rode na raiz do projeto. No Windows, use o Git Bash para a higiene e a formataç
 | ----------- | -------------------------------- | --------------- |
 | Instalação  | `pnpm install --frozen-lockfile` | 1.1             |
 | Formatação  | `pnpm format:check [arquivos]`   | 1.1             |
-| Lint        | `pnpm lint` (futuro)             | 1.2             |
-| Tipos       | `pnpm typecheck` (futuro)        | 1.2             |
-| Testes      | `pnpm test` (futuro)             | 1.2             |
-| Build       | `pnpm build` (futuro)            | 1.2             |
+| Lint        | `pnpm lint`                      | 1.2             |
+| Tipos       | `pnpm typecheck`                 | 1.2             |
+| Testes      | `pnpm test`                      | 1.2             |
+| Build       | `pnpm build`                     | 1.2             |
 | Integração  | `pnpm test:integration` (futuro) | 1.4             |
 | E2E         | `pnpm test:e2e` (futuro)         | 4.4             |
 

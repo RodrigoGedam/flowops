@@ -259,7 +259,7 @@
 
 ## Próxima sessão — ponto de retomada (27/11/2026)
 
-- Estado: etapa 0 concluída (0.1 a 0.4) e 1.1 concluída e validada. HEAD local na `main`, árvore limpa, sem remote e sem push.
+- Estado: etapa 0 concluída (0.1 a 0.4) e 1.1 concluída e validada. A 1.1 permaneceu na branch dela até o merge local autorizado, com árvore limpa, sem remote e sem push.
 - Próxima ação: o tech lead escreve `docs/work-orders/1.2.md` (TypeScript, ESLint, Vitest e build na raiz; backlog 1.2) e apresenta ao Rodrigo para aprovação antes do despacho.
 - Pré-trabalho da 1.2, que são os achados baixos da inspeção da 1.1:
     - R12-01: `format-check.sh` deve rodar todos os lotes do xargs (filho sai com 1, não 255, e o pior código fica registrado);
@@ -270,3 +270,25 @@
 - A 1.2 é a primeira subetapa em worktree próprio (plano §10.1 e §11), na branch `etapa/1.2-typescript-lint-testes`. O merge na `main` local exige o Rodrigo.
 - A publicação no GitHub (remote, push, secret scanning e push protection) fica para depois da 1.3, com autorização explícita.
 - Limite: no máximo 2 rodadas de correção por worker; depois disso, o Rodrigo decide.
+
+## 1.2 — TypeScript, lint e testes
+
+- Data: 28/11/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.2.
+- Branch e commit: `etapa/1.2-typescript-lint-testes`, base `910ab9d`. Pré-trabalho em `eb1321f8439b884fba5f7bd223687360eb64a8dd` e toolchain em `82592ad5f3efa5e060b85ceee0c5d389ac009c85`. O commit de documentação é o que introduz este registro.
+- Objetivo e critérios de aceitação: fechar R12-01 a R12-04, exercitar as verificações da raiz com o canário e provar os cinco diagnósticos em alterações temporárias, conforme a [ordem 1.2](work-orders/1.2.md).
+- Alterações realizadas: formatação com execução de todos os lotes e maior código de saída, regressões nos autotestes, exigência de `git commit -F` e instalação das ferramentas com versões exatas. Configurações e pacote canário acrescentados.
+- Arquivos relevantes: `scripts/format-check.sh`, `scripts/check-hygiene-test.sh`, `AGENTS.md`, `package.json`, `pnpm-lock.yaml`, `tsconfig.base.json`, `tsconfig.json`, `eslint.config.js`, `vitest.config.ts` e `packages/toolchain-canary/`.
+- Decisões e ADRs: ESM `NodeNext`, referências de projeto e lint com tipos. O Prettier continua responsável pela formatação conforme o ADR 0007. A resolução mantém a política de idade do pnpm e fixa o ESLint em 10.15.0.
+- Documento técnico: [1.2 — TypeScript, lint e testes](technical/1.2-typescript-lint-testes.md), listado no [índice técnico](technical/README.md).
+- Worker e revisor: Codex GPT-6.2 Sol medium solicitado e observado nos metadados desta sessão (`gpt-6.2-sol`, `medium`). Claude Code Sonnet 5.5 medium solicitado para a inspeção independente, com observação pendente.
+- Comandos de validação e resultados reais:
+    - Na base, `history` saiu com 0. O primeiro `pnpm install --frozen-lockfile` saiu com 1 por bloqueio do cache e a repetição autorizada saiu com 0. O `git add` inicial saiu com 128 por bloqueio do índice no Git compartilhado. Instalações e escritas Git restritas à 1.2 tiveram autorização de elevação pelo Orca.
+    - `bash -n` nos scripts alterados passou. O autoteste reproduziu a interrupção após o primeiro lote (1), depois passou com 39 casos e `autoteste: ok` (0).
+    - Para os dois primeiros commits, `git diff --cached --check`, `pnpm format:check`, `index`, `identity`, `message` e o `history` pós-commit saíram com 0. Lint, tipos, teste e build saíram com 0 antes do commit da toolchain.
+    - Erros propositais restaurados, todos com código 1. Lint rejeitou `any` explícito, tipos rejeitaram uma atribuição no teste com TS2322, Vitest reportou a expectativa errada, build rejeitou um retorno incompatível com TS2322 e Prettier apontou o README do canário no índice.
+    - O sandbox bloqueou a leitura de dependências ligadas ao cache. A instalação por cópia resolveu a leitura. As verificações locais usaram a opção de sessão `verify-deps-before-run=false` para evitar uma tentativa implícita de instalação após a instalação explícita. Nenhuma configuração do projeto foi alterada para essa opção.
+- Último commit verde antes deste registro: `82592ad5f3efa5e060b85ceee0c5d389ac009c85`.
+- Pendências, riscos e limitações: a prova do clone limpo e a higiene pós-commit da documentação ficam vinculadas ao hash final na mensagem de conclusão do Orca. A inspeção independente e a aprovação do Rodrigo ainda estão pendentes. Uma leitura inicial dos scripts exibiu endereços já presentes no repositório. As saídas seguintes foram redigidas.
+- Próxima ação recomendada: após a prova no clone, o tech lead encaminha o hash e os resultados para a inspeção independente. O Rodrigo valida e decide sobre a integração.
+- Estado: em andamento.
