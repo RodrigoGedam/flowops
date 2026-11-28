@@ -1,5 +1,6 @@
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createDatabase } from "./client.js";
 import { migrationsFolder } from "./migrate.js";
 import { databaseCanary } from "./schema.js";
 import { startTestDatabase, type TestDatabase } from "./testing/index.js";
@@ -42,6 +43,30 @@ describe("database", () => {
 		expect(rows[0]?.id).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 		);
+	});
+
+	it("survives the loss of an idle connection", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const other = createDatabase(database.connectionString);
+		try {
+			const backend = await other.pool.query<{ pid: number }>(
+				"select pg_backend_pid() as pid",
+			);
+			// Derruba, pelo servidor, a conexão que ficou parada no outro pool.
+			await database.pool.query("select pg_terminate_backend($1)", [
+				backend.rows[0]?.pid,
+			]);
+
+			await vi.waitFor(() => {
+				expect(log).toHaveBeenCalledWith(
+					"database: erro de conexão (código: 57P01)",
+				);
+			});
+			await expect(other.pool.query("select 1")).resolves.toBeDefined();
+		} finally {
+			await other.close();
+			log.mockRestore();
+		}
 	});
 
 	it("rejects a null label", async () => {

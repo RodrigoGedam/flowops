@@ -23,7 +23,7 @@ export async function startTestDatabase(): Promise<TestDatabase> {
 		}
 	};
 	try {
-		await applyMigrations(database.db);
+		await applyMigrations(database.pool);
 	} catch (error) {
 		await stop();
 		throw error;

@@ -1,4 +1,5 @@
 import { createDatabase } from "./client.js";
+import { parseDatabaseUrl } from "./database-url.js";
 import { applyMigrations } from "./migrate.js";
 
 // A URL carrega a senha: nenhuma mensagem daqui a imprime, nem o objeto de erro inteiro.
@@ -17,16 +18,9 @@ function describe(error: unknown): string {
 }
 
 async function main(): Promise<void> {
-	const connectionString = process.env.DATABASE_URL;
-	// Sem esta checagem, o driver tentaria um banco padrão que ninguém escolheu.
-	if (!connectionString) {
-		throw new Error(
-			"DATABASE_URL não definida. Copie .env.example para .env ou exporte a variável.",
-		);
-	}
-	const database = createDatabase(connectionString);
+	const database = createDatabase(parseDatabaseUrl(process.env.DATABASE_URL));
 	try {
-		await applyMigrations(database.db);
+		await applyMigrations(database.pool);
 	} finally {
 		await database.close();
 	}
