@@ -4,6 +4,7 @@
 	# O resumo sai sempre; o código do bloco é o deste subshell: 0 só se tudo passar.
 	trap 'if [ "$?" = 0 ]; then echo "autoteste: ok"; else echo "autoteste: FALHOU"; fi' EXIT
 	script="$PWD/scripts/check-hygiene.sh"
+	format_script="$PWD/scripts/format-check.sh"
 	base="$(mktemp -d)"
 	# Valores obviamente falsos, em duas partes para este documento não casar com os padrões.
 	fake='ghp_''FAKEFAKEFAKEFAKEFAKEFAKE'
@@ -133,6 +134,58 @@
 	expect 1 'skills locais aninhadas' 'forbidden-path app/.claude/skills/SKILL.md' bash "$script" index
 	git commit -q -m 'test: nested local files'
 	expect 1 'settings local no histórico' 'forbidden-path app/.claude/settings.local.json' bash "$script" history
+
+	new_repo root-claude
+	mkdir -p .claude/skills
+	echo '{}' > .claude/settings.local.json
+	echo 'skill' > .claude/skills/SKILL.md
+	git add -f -- .claude/settings.local.json .claude/skills/SKILL.md
+	expect 1 'settings local na raiz no índice' 'forbidden-path .claude/settings.local.json' bash "$script" index
+	expect 1 'skills locais na raiz no índice' 'forbidden-path .claude/skills/SKILL.md' bash "$script" index
+	git commit -q -m 'test: root local files'
+	expect 1 'settings local na raiz no histórico' 'forbidden-path .claude/settings.local.json' bash "$script" history
+	expect 1 'skills locais na raiz no histórico' 'forbidden-path .claude/skills/SKILL.md' bash "$script" history
+
+	new_repo format
+	mkdir scripts "$base/format-bin"
+	cp -- "$script" scripts/check-hygiene.sh
+	printf '/scripts/\n' >> .git/info/exclude
+	cat > "$base/format-bin/pnpm" <<'STUB'
+#!/usr/bin/env bash
+if [[ -n ${FORMAT_BATCH_LOG:-} ]]; then
+	if [[ ! -s "$FORMAT_BATCH_LOG" ]]; then
+		echo 255 >> "$FORMAT_BATCH_LOG"
+		exit 255
+	fi
+	echo 1 >> "$FORMAT_BATCH_LOG"
+fi
+exit 1
+STUB
+	chmod +x "$base/format-bin/pnpm"
+	git rm -q -f ok.txt
+	expect 2 'formatação com índice vazio' 'Nenhum arquivo no índice' bash "$format_script"
+	echo 'sample' > ok.txt
+	git add ok.txt
+	echo 'unstaged' >> ok.txt
+	expect 2 'formatação com árvore divergente' 'Adicione ao índice' bash "$format_script"
+	git add ok.txt
+	expect 2 'formatação com caminho fora do índice' 'somente caminhos de arquivos no índice' bash "$format_script" -- missing.txt
+	expect 1 'formatação repassa código 1 do Prettier' '' env PATH="$base/format-bin:$PATH" bash "$format_script"
+
+	# Mais de 6.000 bytes de argumentos garantem que o xargs precise de outro lote.
+	printf -v long_name '%0100d' 0
+	for ((i = 1; i <= 70; i++)); do
+		touch -- "$i-$long_name.txt"
+	done
+	git add -- ./*.txt
+	batch_log="$base/format-batches"
+	expect 255 'formatação repassa o maior código dos lotes' '' env PATH="$base/format-bin:$PATH" FORMAT_BATCH_LOG="$batch_log" bash "$format_script"
+	if [[ $(cat "$batch_log") == $'255\n1' ]]; then
+		echo 'ok: formatação executa o lote seguinte mesmo após falha'
+	else
+		echo 'FALHOU: formatação não executou os dois lotes esperados'
+		failed=1
+	fi
 
 	[ "$failed" = 0 ]
 )

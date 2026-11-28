@@ -52,19 +52,26 @@ if (( $# > 0 )); then
 fi
 [[ -s "$list" ]] || fail 'Nenhum arquivo no índice para formatar.'
 
-# O NUL preserva espaços nos caminhos. O xargs troca o código do filho, por isso guardamos o original.
-code=0
+# O NUL preserva espaços. O xargs interrompe em 255, então cada filho registra o código e devolve 0 ou 1.
+xargs_code=0
 xargs -0 -r -s 6000 bash -c '
 	status=$1 mode=$2
 	shift 2
-	pnpm exec prettier "$mode" --ignore-unknown -- "$@" || {
-		printf "%s\n" "$?" >"$status"
-		exit 255
-	}
-' bash "$tmp/status" "$mode" <"$list" || code=$?
+	code=0
+	pnpm exec prettier "$mode" --ignore-unknown -- "$@" || code=$?
+	printf "%s\n" "$code" >>"$status" || exit 1
+	(( code == 0 ))
+' bash "$tmp/status" "$mode" <"$list" || xargs_code=$?
+
+code=0
 if [[ -s "$tmp/status" ]]; then
-	read -r code <"$tmp/status"
-elif (( code != 0 )); then
+	while read -r batch_code; do
+		if (( batch_code > code )); then
+			code=$batch_code
+		fi
+	done <"$tmp/status"
+fi
+if (( xargs_code != 0 && (xargs_code != 123 || code == 0) )); then
 	fail 'Falha ao executar o Prettier com xargs.'
 fi
 exit "$code"

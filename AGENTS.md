@@ -72,6 +72,7 @@ Rode na raiz do projeto. No Windows, use o Git Bash para a higiene e a formataç
 
 - Configure o endereço `noreply` aprovado só neste repositório. Nunca imprima endereços de e-mail.
 - Antes de cada commit, após `git add`, rode `bash scripts/check-hygiene.sh` com `index`, `identity` e `message <arquivo>`, nesta ordem. Só prossiga se os três saírem com 0.
+- Faça o commit com `git commit -F <arquivo>`, usando o mesmo arquivo conferido e o mesmo ambiente, sem `--author` nem variáveis `GIT_*` de autoria.
 - Após cada commit e antes de qualquer push autorizado, rode o subcomando `history`. Pare se o código for diferente de 0.
 - Rode `pnpm format:check` para conferir todos os arquivos do índice ou passe caminhos explícitos. Adicione todas as alterações ao índice antes de rodar a formatação.
 
