@@ -297,7 +297,7 @@
 
 - Data: 28/11/2026.
 - Fase / ID da tarefa: etapa 1, subetapa 1.2, achados I12-01 a I12-05.
-- Branch e commit: `etapa/1.2-typescript-lint-testes`, base `b691a21e1b61948270602c63cd0a8f73f0ef6582`. O commit da correção introduz este registro.
+- Branch e commit: `etapa/1.2-typescript-lint-testes`, base `b691a21e1b61948270602c63cd0a8f73f0ef6582`. Correção em `999f4bd628f1197534e4bae315257f33ef0b6b83`.
 - Objetivo e critérios de aceitação: verificar referências em um segundo projeto composto com e sem erro, antes e depois do build, conferir o maior código dos lotes do Prettier e melhorar a documentação e os comentários do canário.
 - Alterações realizadas: `typecheck` passou a usar `tsc -b` para os pacotes e `tsc -p tsconfig.tools.json` para a configuração do ESLint. O substituto do Prettier emite um marcador e devolve 1 e depois 2 no caso de múltiplos lotes. O teste confere a ordem. O canário recebeu comentários sobre a extensão do import ESM e seu prazo de remoção.
 - Arquivos relevantes: `package.json`, `tsconfig.tools.json`, `scripts/check-hygiene-test.sh`, `packages/toolchain-canary/src/index.ts` e `packages/toolchain-canary/src/index.test.ts`.
@@ -307,8 +307,10 @@
 - Comandos de validação e resultados reais:
     - A prova inicial de `pnpm install --frozen-lockfile` e `history` saiu com 0. `bash -n scripts/check-hygiene-test.sh` saiu com 0 e o autoteste passou com 39 casos e `autoteste: ok`.
     - `pnpm typecheck` saiu com 0. Um valor numérico inserido na lista `files` de `eslint.config.js` produziu TS2322 e código 2 antes da restauração. A tentativa de incluir `vitest.config.ts` no projeto de verificação produziu TS2688 e TS2591 nas declarações das dependências por falta dos tipos do Node.js.
-    - As instalações e as escritas Git da rodada seguem as autorizações anteriores de elevação. O hash final, a higiene pós-commit, as verificações e os erros propositais no clone ficam vinculados ao relatório de conclusão do Orca.
-- Último commit verde antes deste registro: `b691a21e1b61948270602c63cd0a8f73f0ef6582`, considerando as verificações então existentes.
+    - No clone limpo de `999f4bd628f1197534e4bae315257f33ef0b6b83`, a instalação congelada, `format:check`, `lint`, `typecheck`, `test`, `build` e o autoteste de 39 casos saíram com 0. O build gerou JavaScript e declarações. Os cinco erros propositais de aceite deram 1 e foram restaurados.
+    - Um segundo projeto composto temporário referenciou o canário. O controle com `tsc -b --noEmit` deu TS6310 (2). Após limpar as saídas, `typecheck` passou com o código válido (0) e rejeitou o argumento de tipo errado com TS2345 (2). Depois de `build` (0), o código válido passou (0) e o mesmo argumento deu TS2345 (1).
+    - No commit da correção, `index`, `identity` e `message` antes de `git commit -F` e `history` depois saíram com 0. As instalações e as escritas Git da rodada seguem as autorizações anteriores de elevação. Os comprovantes do HEAD com este registro ficam no relatório de conclusão do Orca.
+- Último commit verde antes deste registro: `999f4bd628f1197534e4bae315257f33ef0b6b83`.
 - Pendências, riscos e limitações: `typecheck` emite as saídas dos pacotes. A configuração do Vitest segue verificada por lint tipado e carregada na execução dos testes. A reinspeção e a aprovação do Rodrigo continuam pendentes.
 - Próxima ação recomendada: conferir as evidências do clone no Orca e encaminhar o diff para reinspeção.
 - Estado: em andamento.
