@@ -362,3 +362,17 @@
 - Pendências, riscos e limitações: não alterar `scripts/check-hygiene.sh` nesta rodada. Uma ordem futura deve tratar a ausência de rejeição de BOM inicial por `message` e `history`. O pnpm shim `corepack` no Git Bash divide caminhos com espaço; usar o pnpm standalone. Até a parte B o workflow não rodou no GitHub Actions. Continuam pendentes a prova limpa do HEAD desta rodada, reinspeção independente, fast-forward local e push autorizado, sem merge pelo GitHub.
 - Próxima ação recomendada: concluir os dois commits sem BOM e entregar ao tech lead para prova dos sete passos e `history` em clone limpo, registrando o hash, e reinspeção independente.
 - Estado: em andamento.
+
+### 1.3 — Registro do tech lead após a rodada 1 (28/11/2026)
+
+- HEAD da rodada 1: `604f6f2` (commits `ca378d2` e `604f6f2`, refeitos a partir de `2784547` com a autorização do Rodrigo em 28/11/2026). Os commits anteriores `81b00be` e `c5a499f` foram descartados; não retome deles.
+- Evidências obtidas pelo tech lead (Claude Opus 5.5):
+    - Clone descartável de `604f6f2`, no Git Bash: `pnpm install --frozen-lockfile`, `bash scripts/check-hygiene.sh index`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm build`, nesta ordem, e `history` saíram com 0.
+    - `git log --format=%s 2784547..HEAD | od -c` não mostra BOM nos assuntos.
+    - SHAs das actions conferidos via API do GitHub: checkout v7.0.1, pnpm/action-setup v6.1.1 e setup-node v7.1.0 correspondem aos fixados no workflow.
+    - Higiene do segundo commit da rodada: o worker relatou `index`, `identity` e `message` antes e `history` depois com 0 nos dois commits; o `history` sobre o HEAD foi confirmado pelo tech lead no clone.
+- Reinspeção curta (Claude Sonnet 5.5 medium, sessão nova): APPROVED. Os achados baixos I13R-01 (este registro), I13R-02 (trade-offs de SHA × tag e de `cancel-in-progress` na nota) e I13R-03 (pré-condição do `format:check` na reprodução) foram aplicados pelo tech lead.
+- Decisão do Rodrigo (28/11/2026): integrar na `main` por fast-forward local seguido de push autorizado, sem o botão de merge do GitHub.
+- Último commit verde: o commit deste registro, sobre `604f6f2`.
+- Próxima ação: parte B (publicação e PRs de prova), depois de `gh auth refresh -s workflow` pelo Rodrigo.
+- Estado: em andamento.
