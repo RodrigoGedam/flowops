@@ -259,18 +259,32 @@
 
 ## Próxima sessão — ponto de retomada (02/12/2026)
 
-- Estado: etapa 0 e subetapas 1.1 a 1.4 concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
-- A 1.5 foi dividida pelo tech lead, seguindo o critério das subetapas G:
-    - [1.5a — Endurecimento do pacote de banco](work-orders/1.5a.md), com o backlog FLOW-14-B01 a B05;
-    - [1.5b — Esqueleto de API e worker](work-orders/1.5b.md).
-
-    As duas ordens foram aprovadas pelo Rodrigo em 02/12/2026, depois de uma rodada de revisão do Codex (REVISE, 4 achados aplicados).
-
-- Próxima ação: acompanhar a 1.5a, despachada para a Sonnet 5.5 medium no worktree `../FlowOps-1.5a`. Depois dela vêm a inspeção do Codex, o PR e a integração, e só então a 1.5b.
+- Estado: a etapa 0 e a etapa 1 inteira (subetapas 1.1 a 1.5b) estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- A etapa 1 termina na 1.5; o backlog não tem 1.6. A próxima subetapa é a **[2.1a — Leitor iterativo de JSON](specifications/backlog.md)** (M), a primeira da etapa 2.
+- Próxima ação: o tech lead escreve a ordem `docs/work-orders/2.1a.md` e a apresenta ao Rodrigo para aprovação. Nada é despachado antes disso.
+- Insumos da ordem 2.1a:
+    - backlog, item 2.1a: leitor de tokens sem recursão, com profundidade, membro repetido e texto dos números, em `packages/workflow-engine/src/reader/` (tokenizador, leitor e erros) e testes;
+    - regras ENG-L01 a L04, P14 e P20 do [`engine.md`](specifications/engine.md), e o [ADR 0006](adr/0006-leitor-de-json-proprio-e-armazenamento.md);
+    - aceite do backlog:
+        - `{"n":}` rejeitado;
+        - membro repetido com escape detectado;
+        - 200.000 níveis recusados sem estouro de pilha;
+        - limites 32 e 38 testados nos dois lados;
+        - token numérico preservado;
+        - prova com `pnpm --filter @flowops/workflow-engine test` e a base.
+- Decisões a levar ao Rodrigo:
+    1. confirmar o roteamento com `/claudex-route`. O backlog prevê GPT-6.2 Sol high como worker e Sonnet 5.5 high como inspetor. É a primeira subetapa do motor com o Codex como worker: `packages/workflow-engine` fica só dele até o fim;
+    2. se o pacote `@flowops/workflow-engine` nasce nesta subetapa, com que estrutura mínima (sem scaffolding vazio);
+    3. a API pública do leitor (entrada `string` ou `Buffer`, UTF-8 estrito, formato do erro e `pointer`) e como ela atende os erros da 2.6a sem antecipá-la;
+    4. o tamanho máximo do documento e quem o impõe, se o `engine.md` não deixar isso claro para esta subetapa.
+- Backlog baixo pendente, para uma ordem futura:
+    - FLOW-15A-04, 15, 16 e 17 (banco);
+    - FLOW-15B-12 a 16 (API);
+    - R2-04 e R2-05 (para a 2.3a).
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
     - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
-    - a memória é curta (12 GB): rode as provas em primeiro plano.
+    - a memória é curta (12 GB): rode as provas em primeiro plano. Uma espera do Orca em segundo plano pode ser encerrada por falta de memória; nesse caso, o aviso do Orca chega na sessão mesmo assim.
 - Integração: fast-forward local e push autorizado, nunca o botão de merge do GitHub. A branch remota é apagada depois da integração.
 - Limites: no máximo 2 rodadas de correção por worker; uma rodada extra só por decisão do Rodrigo. Nas rodadas finais, o escopo fica fechado: um achado novo só reabre a correção se for alto.
 
@@ -687,3 +701,23 @@
 - API e worker compilados, iniciados com `node --env-file-if-exists=.env`, `PORT=0` e o opt-in de IPC: a API logou `api ready` com a porta efetiva, respondeu `/health` com 200 e saiu com 0 por IPC; o worker saiu com 0. Os logs de inicialização do Nest saíram em JSON (`context` `RouterExplorer` e `NestApplication`). Nenhum processo restante.
 - Não executados: `gh pr checks`, `pnpm audit` e o SIGTERM real (só o CI Linux). Nada de push, remote, PR ou merge.
 - Último commit verde: `0c9fd0e`. Próxima ação: reinspeção do Codex (última rodada) e, depois, push e PR com a autorização do Rodrigo.
+
+### 1.5b — Reinspeção e integração (02/12/2026)
+
+- Prova do tech lead (Claude Opus 5.5) num clone limpo de `8a5b47a`, no Git Bash. Tudo saiu com 0:
+    - os 7 passos do CI (`test` com 160 passados e 2 pulados, os de SIGTERM real), `db:check`, o autoteste da higiene e `history`;
+    - Compose `flowops-tl-1-5b`: `up -d --wait`, `db:migrate`, `test:integration` (34 passados e 3 pulados) e `down -v`.
+
+    Nenhum assunto de commit tem BOM. Teste manual: `GET /%ZZ` respondeu 400 em `application/problem+json`, com `x-request-id`, e a inicialização do Nest saiu em JSON.
+
+- Reinspeção (Codex, pedido GPT-6.2 Sol medium, observado não informado, sessão nova, escopo fechado): APPROVED. FLOW-15B-01 a 10 resolvidos; o 11 é a exceção das ordens históricas.
+- Backlog, todos baixos, para uma ordem futura:
+    - FLOW-15B-12: o 431 do parser (cabeçalho grande demais) sai do Fastify fora do RFC 9457 e sem `x-request-id`;
+    - FLOW-15B-13: o stack sanitizado pode copiar uma linha da mensagem que comece com `at `;
+    - FLOW-15B-14: um alvo HTTP em forma absoluta, com credenciais, pode gravá-las no campo `path` do log;
+    - FLOW-15B-15: os testes de processo herdam `FLOWOPS_TEST_IPC_SHUTDOWN` do terminal;
+    - FLOW-15B-16: o 503 durante o encerramento (`return503OnClosing`) sai fora do RFC 9457 e sem `x-request-id`.
+- Publicação autorizada pelo Rodrigo: PR [#5](https://github.com/RodrigoGedam/flowops/pull/5). Os jobs `verify` (162/162 testes, inclusive os de SIGTERM real) e `integration` (37/37) passaram.
+- Integração aprovada pelo Rodrigo: fast-forward da `main` até `8a5b47a`, `history` e `index` com 0, e push da `main`. O PR #5 ficou merged, e a branch remota e o worktree foram removidos.
+- Último commit verde: `8a5b47a`.
+- Estado: concluído e validado.
