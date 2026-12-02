@@ -21,9 +21,12 @@ pnpm db:migrate
 - host, porta, usuário e senha vão antes do nome do banco, em `postgres://usuario:senha@host:porta/banco`;
 - na query, **só** `sslmode` e `application_name` são aceitos;
 - `sslmode` aceita apenas `disable`, `prefer`, `require` e `verify-full`. Para um host que não seja `localhost`, `127.0.0.1` nem `::1`, ele é obrigatório e precisa ser `verify-full`;
-- sem espaço literal em nenhuma parte (nem nas pontas): escreva `%20`;
+- sem espaço literal em nenhuma parte: remova o espaço acidental nas pontas e escreva `%20` para um espaço intencional;
+- todo `%` precisa formar um escape válido (`%HH`), e os nomes dos parâmetros da query não podem ser codificados;
 - sem socket Unix;
-- sem variáveis `PG*` no ambiente (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGOPTIONS`, `PGSSLMODE`, `PGAPPNAME` e as demais que o driver lê): o `pg` as usaria para completar ou alterar a conexão, então o `db:migrate` e o `createDatabase` recusam a conexão e citam só os nomes. Remova a variável ou escreva o valor na URL. A lista está em `src/client.ts`.
+- sem variáveis `PG*` no ambiente (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGOPTIONS`, `PGSSLMODE`, `PGAPPNAME`, `PGPASSFILE`, `PGPASS_NO_DEESCAPE` e as demais que o driver lê): o `pg` as usaria para completar ou alterar a conexão, então o `db:migrate` e o `createDatabase` recusam a conexão e citam só os nomes. Remova a variável ou escreva o valor na URL. A lista está em `src/client.ts`.
+
+O `createDatabase` não entrega o texto da URL ao driver: ele monta host, porta, usuário, senha, banco e `application_name` a partir da URL conferida, e o `ssl` do `sslmode`. Sem `sslmode` (só host local), não há TLS. `disable` desliga o TLS. `prefer`, `require` e `verify-full` usam TLS **com** verificação do certificado e do nome do servidor, mesmo com `NODE_TLS_REJECT_UNAUTHORIZED=0` no ambiente; `prefer` e `require` (só em host local) não voltam para texto puro nem aceitam certificado inválido, ao contrário do significado deles na libpq. Sem senha na URL, o driver não consulta o arquivo pgpass (`~/.pgpass` ou `%APPDATA%/postgresql/pgpass.conf`).
 
 Numa falha, o comando mostra a etapa e, se houver, o código (um SQLSTATE de uma lista fixa em `src/errors.ts` ou um erro de rede conhecido; o restante aparece como `desconhecido`), sem o texto do driver nem do servidor. Para um erro de SQL, veja `docker compose logs postgres`.
 

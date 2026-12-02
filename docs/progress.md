@@ -592,3 +592,13 @@
     - R2-04 e R2-05 seguem para a 2.3a.
 - Próxima ação recomendada: inspeção do Codex com escopo fechado nos 5 itens; depois, push, PR e integração, se o Rodrigo autorizar.
 - Estado: em andamento.
+
+### 1.5a — Rodada 1 de correção (02/12/2026)
+
+- Inspeção (Codex, pedido GPT-6.2 Sol medium): REVISE, 2 achados altos (FLOW-15A-01 e 02) e 6 baixos. O tech lead provou `4788d91` num clone limpo: tudo saiu com 0 (`test` 94, `test:integration` 33).
+- Correção em `9157bc5` (código e testes) e no commit de documentação que introduz este registro. Detalhes na seção "Rodada 1 da inspeção" da [nota técnica](technical/1.4-banco-e-migrations.md).
+- Validação da rodada: o tech lead também fará a prova do novo HEAD. Esta worker rodou `test` (110 testes) e `test:integration` (33 passam e 2 são pulados no Windows: os de link simbólico, que rodam no CI) antes do commit; a prova completa do HEAD final consta no `worker_done`.
+- Erros propositais, desfeitos sem commit, cada um com saída 1: sem a recusa de `%` malformado, sem a recusa de nome de parâmetro codificado, sem `rejectUnauthorized`, senha vazia no lugar da função (pgpass), sem `PGPASSFILE` na lista, sem a checagem de ambiente antes do contêiner, sem remover o contêiner na falha do pool e com a mensagem antiga do espaço. O FLOW-15A-06 não pôde ser provado com erro proposital no Windows (o símbolo exige privilégio): os dois testes ficam pulados aqui e precisam do CI.
+- Desvios: senha como função em vez de `''` (o `''` não impede o pgpass); `servername` omitido para IP.
+- Backlog: FLOW-15A-04 (baixa), a checagem `PG*` só na criação do pool.
+- Estado: em andamento.
