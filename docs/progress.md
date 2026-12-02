@@ -257,22 +257,22 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (28/11/2026)
+## Próxima sessão — ponto de retomada (02/12/2026)
 
-- Estado: etapa 0, 1.1, 1.2 e 1.3 concluídas e validadas. A `main` está em `33368b8`, local e em <https://github.com/RodrigoGedam/flowops> (público, com secret scanning e push protection).
-- 1.4 (Banco local e migrations): em andamento. A branch `etapa/1.4-banco-e-migrations` está só no local, no worktree `../FlowOps-1.4`, e o HEAD é o commit deste registro.
-    - O tech lead provou `e5821ca` num clone limpo, com tudo saindo com 0.
-    - A conferência final do Codex saiu APPROVED, com backlog. Detalhes no "Registro do tech lead após a rodada extra".
-- Próxima ação: pedir ao Rodrigo a autorização para o push da branch e o PR "1.4 — Banco local e migrations". Depois:
-    1. conferir `gh pr checks` nos jobs `verify` e `integration`. É a primeira execução do `integration` no Linux; se falhar, diagnosticar antes de qualquer correção;
-    2. apresentar ao Rodrigo e, com a aprovação dele, fazer o fast-forward local da `main`, rodar `history` e `index` e fazer o push autorizado da `main`. Nunca usar o botão de merge do GitHub;
-    3. remover o worktree `../FlowOps-1.4`;
-    4. escrever a ordem da 1.5, levando em conta o backlog FLOW-14-B01 a B05 e o fim do `toolchain-canary`.
+- Estado: etapa 0 e subetapas 1.1 a 1.4 concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- A 1.5 foi dividida pelo tech lead, seguindo o critério das subetapas G:
+    - [1.5a — Endurecimento do pacote de banco](work-orders/1.5a.md), com o backlog FLOW-14-B01 a B05;
+    - [1.5b — Esqueleto de API e worker](work-orders/1.5b.md).
+
+    As duas ordens foram aprovadas pelo Rodrigo em 02/12/2026, depois de uma rodada de revisão do Codex (REVISE, 4 achados aplicados).
+
+- Próxima ação: acompanhar a 1.5a, despachada para a Sonnet 5.5 medium no worktree `../FlowOps-1.5a`. Depois dela vêm a inspeção do Codex, o PR e a integração, e só então a 1.5b.
 - Ambiente (Windows):
-    - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`), porque o `corepack pnpm` divide caminhos com espaço;
-    - o Docker Desktop precisa estar aberto para as provas de banco. Use sempre um projeto Compose isolado, `-p <nome>`, e só ele pode receber `down -v`;
-    - a memória do sistema é curta (12 GB), e contêineres de outros projetos sobem com o Docker.
-- Limites: no máximo 2 rodadas de correção por worker; uma rodada extra só com decisão do Rodrigo. Nada de push, merge ou operação destrutiva sem a autorização explícita dele.
+    - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
+    - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
+    - a memória é curta (12 GB): rode as provas em primeiro plano.
+- Integração: fast-forward local e push autorizado, nunca o botão de merge do GitHub. A branch remota é apagada depois da integração.
+- Limites: no máximo 2 rodadas de correção por worker; uma rodada extra só por decisão do Rodrigo. Nas rodadas finais, o escopo fica fechado: um achado novo só reabre a correção se for alto.
 
 ## 1.2 — TypeScript, lint e testes
 
@@ -551,3 +551,10 @@
     - FLOW-14-B05 (média): uma `tag` do journal editada à mão pode apontar para fora da cópia validada.
     - R2-04 e R2-05 (2.3a): enum fora do `search_path` e `CHECK` na comparação de catálogo.
 - Estado: em andamento, aguardando a aprovação do Rodrigo, o push da branch e o PR (CI) autorizados e a integração por fast-forward.
+
+### 1.4 — Integração (02/12/2026)
+
+- PR [#3](https://github.com/RodrigoGedam/flowops/pull/3): `verify` passou (43 s) e `integration` passou (52 s), na primeira execução no Linux. Os passos foram Compose, `db:migrate`, `test:integration` e `down -v`.
+- O Rodrigo aprovou a 1.4 em 02/12/2026. A `main` avançou por fast-forward até `c358243`. Antes do push da `main`, `history` e `index` saíram com 0. O PR #3 ficou como merged, a branch remota foi apagada e o worktree foi removido. A branch remota `etapa/1.3-ci-inicial` também foi apagada, por autorização do Rodrigo: daqui em diante, a branch remota de cada subetapa é apagada depois da integração.
+- O push da `main` coincidiu com uma indisponibilidade do GitHub Actions, e o CI de push de `c358243` não foi criado. O commit seguinte na `main` dispara o CI.
+- Estado: concluído e validado.
