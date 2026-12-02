@@ -612,3 +612,27 @@
 - Antes do commit, a worker rodou `test` (117) e `test:integration` (34 passados e 3 pulados). A prova do novo HEAD num clone limpo é do tech lead.
 - Backlog: FLOW-15A-04 (baixa), a checagem `PG*` só na criação do pool.
 - Estado: em andamento.
+
+### 1.5a — Registro do tech lead e correção final (02/12/2026)
+
+- Prova do tech lead (Claude Opus 5.5), num clone limpo de `531d0cd`, no Git Bash. Tudo saiu com 0:
+    - os 7 passos do CI (`test` com 117), `db:check`, o autoteste da higiene e `history`;
+    - `docker compose -p flowops-tl-1-5a up -d --wait`, `db:migrate` duas vezes, `test:integration` (34 passados e 3 pulados por link simbólico no Windows) e `down -v`.
+
+    Nenhum assunto de commit tem BOM.
+
+- Conferência final (Codex, sessão nova): REVISE, com 1 alto e 5 baixos. FLOW-15A-08, 09, 10, 11 e 13 foram dados como resolvidos.
+    - FLOW-15A-14 (alto): dois testes de link ainda esperavam a mensagem anterior à recusa de links (FLOW-15A-09). No Windows eles são pulados; no CI Linux, reprovariam o job `integration`.
+- Decisão do Rodrigo (02/12/2026), opção 1. As 2 rodadas já tinham sido usadas, então o tech lead corrigiu só o mínimo:
+    - as duas asserções do FLOW-15A-14;
+    - o FLOW-15A-18 (este registro);
+    - o FLOW-15A-19 (dois trechos da nota técnica 1.4 sobre o contrato do `createDatabase`).
+
+    O Codex inspeciona só esse diff, e o CI Linux do PR prova os testes de link.
+
+- Backlog, para uma ordem futura:
+    - FLOW-15A-04 (baixa): a checagem `PG*` só roda na criação do pool;
+    - FLOW-15A-15 (baixa): a raiz das migrations trocada por uma junção durante a execução não é detectada na conferência posterior (o SQL aplicado continua vindo da cópia validada);
+    - FLOW-15A-16 (baixa): o teste do FLOW-15A-12 passaria mesmo sem a correção;
+    - FLOW-15A-17 (baixa): escapes `%00` e UTF-8 inválido na URL não são recusados com mensagem própria.
+- Estado: em andamento, aguardando a inspeção do diff do tech lead, o PR e a aprovação do Rodrigo.

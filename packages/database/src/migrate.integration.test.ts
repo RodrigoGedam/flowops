@@ -410,9 +410,10 @@ describe("applyMigrations", () => {
 			const folder = withTag("9006_link");
 			linkOrSkip(outside, join(folder, "9006_link.sql"), context.skip);
 
+			// Desde o FLOW-15A-09, o link é recusado antes de ler o journal.
 			await expect(
 				applyMigrations(database.pool, folder),
-			).rejects.toThrow("não é um arquivo comum");
+			).rejects.toThrow("não pode ser, nem conter, um link simbólico");
 			expect(await exists(database, "t_linked")).toBe(false);
 		});
 
@@ -431,9 +432,7 @@ describe("applyMigrations", () => {
 
 			await expect(
 				applyMigrations(database.pool, folder),
-			).rejects.toThrow(
-				"o journal das migrations não é um arquivo comum",
-			);
+			).rejects.toThrow("não pode ser, nem conter, um link simbólico");
 		});
 
 		// FLOW-15A-09: só o journal era conferido; com meta/ apontando para fora, o
