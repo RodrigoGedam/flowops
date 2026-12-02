@@ -602,3 +602,13 @@
 - Desvios: senha como função em vez de `''` (o `''` não impede o pgpass); `servername` omitido para IP.
 - Backlog: FLOW-15A-04 (baixa), a checagem `PG*` só na criação do pool.
 - Estado: em andamento.
+
+### 1.5a — Rodada 2 de correção (02/12/2026)
+
+- Registro do tech lead da rodada 1: a prova de `9d31526` num clone limpo saiu toda com 0 (7 passos do CI com `test` 110, `db:check`, autoteste da higiene, `history`, `compose up`, `db:migrate` duas vezes, `test:integration` com 33 passados e 2 pulados por link simbólico no Windows, e `down -v`), sem BOM.
+- Reinspeção (Codex, sessão nova): REVISE, 1 alto (FLOW-15A-09) e 5 baixos (10 a 13 e o registro 08). Esta é a última rodada de correção; achados novos que não forem altos vão para o backlog.
+- Correção em `0360bbc` (código e testes) e no commit de documentação que introduz este registro. Detalhes na seção "Rodada 2 da inspeção" da [nota técnica](technical/1.4-banco-e-migrations.md).
+- Erros propositais, desfeitos sem commit, cada um com saída 1: sem a recusa de porta 0, sem a de usuário ausente, com os colchetes tirados de qualquer host, e sem `assertNoLinks` (teste com a junção em `meta/`). O teste do FLOW-15A-12 e os de link de arquivo ficam pulados no Windows e dependem do CI (Linux).
+- Antes do commit, a worker rodou `test` (117) e `test:integration` (34 passados e 3 pulados). A prova do novo HEAD num clone limpo é do tech lead.
+- Backlog: FLOW-15A-04 (baixa), a checagem `PG*` só na criação do pool.
+- Estado: em andamento.

@@ -23,7 +23,8 @@ pnpm db:migrate
 - `sslmode` aceita apenas `disable`, `prefer`, `require` e `verify-full`. Para um host que não seja `localhost`, `127.0.0.1` nem `::1`, ele é obrigatório e precisa ser `verify-full`;
 - sem espaço literal em nenhuma parte: remova o espaço acidental nas pontas e escreva `%20` para um espaço intencional;
 - todo `%` precisa formar um escape válido (`%HH`), e os nomes dos parâmetros da query não podem ser codificados;
-- sem socket Unix;
+- o usuário é obrigatório, e a porta, se escrita, fica entre 1 e 65535 (omitida, vale 5432);
+- sem socket Unix (inclusive um host entre colchetes que decodifica para um caminho);
 - sem variáveis `PG*` no ambiente (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGOPTIONS`, `PGSSLMODE`, `PGAPPNAME`, `PGPASSFILE`, `PGPASS_NO_DEESCAPE` e as demais que o driver lê): o `pg` as usaria para completar ou alterar a conexão, então o `db:migrate` e o `createDatabase` recusam a conexão e citam só os nomes. Remova a variável ou escreva o valor na URL. A lista está em `src/client.ts`.
 
 O `createDatabase` não entrega o texto da URL ao driver: ele monta host, porta, usuário, senha, banco e `application_name` a partir da URL conferida, e o `ssl` do `sslmode`. Sem `sslmode` (só host local), não há TLS. `disable` desliga o TLS. `prefer`, `require` e `verify-full` usam TLS **com** verificação do certificado e do nome do servidor, mesmo com `NODE_TLS_REJECT_UNAUTHORIZED=0` no ambiente; `prefer` e `require` (só em host local) não voltam para texto puro nem aceitam certificado inválido, ao contrário do significado deles na libpq. Sem senha na URL, o driver não consulta o arquivo pgpass (`~/.pgpass` ou `%APPDATA%/postgresql/pgpass.conf`).
@@ -58,6 +59,7 @@ Não use `drizzle-kit push`: ele altera o banco sem deixar migration. Não edite
 
 Antes de aplicar, o `db:migrate` exige que o que está no banco seja o começo do journal.
 
+- **Link simbólico:** a pasta de migrations não pode ser, nem conter, link simbólico ou junção do Windows, em nenhum nível (inclusive `meta/`). A checagem vale na origem e na cópia.
 - **Tag do journal inválida:** cada `tag` de `meta/_journal.json` precisa ser um nome simples (letras, números, `_`, `-` e `.`, sem `/`, `\`, `..` nem caminho) e ter um arquivo `<tag>.sql` comum na pasta. Não edite o journal à mão; gere as migrations com o `drizzle-kit`.
 - **Hash diferente:** restaure o arquivo da migration aplicada e faça a mudança numa migration nova.
 - **Journal fora de ordem ou data diferente:** uma migration mais antiga entrou depois (por exemplo, vinda de outra branch). Apague a que ainda não foi aplicada e gere de novo.
