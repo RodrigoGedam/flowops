@@ -1,5 +1,5 @@
 import { createLogger } from "@flowops/observability";
-import { createApp } from "./app.js";
+import { closeWithSignal, createApp } from "./app.js";
 import { EnvError, loadEnv, type ApiEnv } from "./env.js";
 
 // Prazo máximo para encerrar. Passado esse tempo, o processo sai com código 1: um
@@ -29,12 +29,17 @@ const app = await createApp(logger);
 
 let shuttingDown = false;
 
+// Este tratador é o ÚNICO dono dos sinais. Não usamos app.enableShutdownHooks():
+// ele registraria um segundo tratador de SIGTERM/SIGINT e, no Nest 12, reenviaria o
+// sinal ao processo depois de fechar o app, o que disputaria o código de saída com
+// este fluxo. Desvio aprovado da ordem 1.5b (nota técnica, FLOW-15B-03).
+//
 // Único ponto de encerramento, chamado por SIGTERM, SIGINT e (no Windows) pela
 // mensagem IPC "shutdown". Passo a passo:
 //   1. ignora chamadas repetidas;
 //   2. arma o prazo máximo (SHUTDOWN_TIMEOUT_MS);
-//   3. app.close() para de aceitar conexões, espera as requisições em andamento e
-//      roda os ganchos de encerramento dos módulos;
+//   3. app.close(signal) para de aceitar conexões, espera as requisições em andamento
+//      e roda os ganchos de encerramento dos módulos, que recebem o sinal real;
 //   4. registra o fim e sai com 0 (ou 1, se algo falhar ou o prazo estourar).
 async function shutdown(signal: string): Promise<void> {
 	if (shuttingDown) {
@@ -47,7 +52,7 @@ async function shutdown(signal: string): Promise<void> {
 		process.exit(1);
 	}, SHUTDOWN_TIMEOUT_MS);
 	try {
-		await app.close();
+		await closeWithSignal(app, signal);
 		clearTimeout(deadline);
 		logger.info("shutdown complete");
 		// exitCode (e não exit()) deixa o pino terminar de escrever o último log.
@@ -64,13 +69,17 @@ async function shutdown(signal: string): Promise<void> {
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 // No Windows, process.kill(pid, "SIGTERM") mata o processo sem chamar o tratador.
-// Por isso o teste de processo, lá, pede o encerramento por uma mensagem IPC.
+// Por isso o teste de processo pede o encerramento por uma mensagem IPC. Esse canal
+// só existe com opt-in explícito (FLOWOPS_TEST_IPC_SHUTDOWN=1) e com IPC disponível:
+// em produção, nenhuma mensagem de fora consegue encerrar o processo.
 function onMessage(message: unknown): void {
 	if (message === "shutdown") {
 		void shutdown("ipc");
 	}
 }
-process.on("message", onMessage);
+if (process.env.FLOWOPS_TEST_IPC_SHUTDOWN === "1" && process.send) {
+	process.on("message", onMessage);
+}
 
 // Com canal IPC, o ouvinte de mensagens mantém o processo vivo. Ao encerrar, solta
 // o ouvinte e fecha o canal para o processo terminar sozinho.
@@ -84,7 +93,11 @@ function releaseIpc(): void {
 // Falha ao abrir a porta (ocupada, host inválido): registra e sai com 1.
 try {
 	await app.listen({ host: env.HOST, port: env.PORT });
-	logger.info({ host: env.HOST, port: env.PORT }, "api ready");
+	// Com PORT=0 o sistema escolhe a porta: o log informa a porta efetiva.
+	const address = app.getHttpServer().address();
+	const port =
+		typeof address === "object" && address ? address.port : env.PORT;
+	logger.info({ host: env.HOST, port }, "api ready");
 } catch {
 	logger.error("api failed to listen");
 	process.exit(1);

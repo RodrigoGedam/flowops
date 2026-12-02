@@ -670,3 +670,11 @@
 - Pendências, riscos e limitações: o log registra o caminho, não o padrão da rota; a prontidão com banco, o `bodyLimit` e o leitor JSON próprio ficam para a 2.6a; o `SIGTERM` real depende do CI Linux.
 - Próxima ação recomendada: inspeção do Codex (escopo da ordem 1.5b) e, depois, push e PR com a autorização do Rodrigo; o CI Linux prova o SIGTERM real.
 - Estado: em andamento.
+
+### 1.5b — Rodada 1 de correção (02/12/2026)
+
+- Inspeção (Codex, pedido GPT-6.2 Sol medium): REVISE, 6 achados médios e 5 baixos, nenhum alto (FLOW-15B-01 a 11). O tech lead provou `a1460c5` num clone limpo: `test` com 141 passados e 2 pulados, `test:integration` com 34 passados e 3 pulados, e o teste manual (`/health` 200; `/nao-existe?token=X` 404 em problem+json, sem o marcador no log).
+- Correção no commit de código desta rodada e no commit que registra a prova. Detalhes na seção "Rodada 1 da inspeção" da [nota técnica](technical/1.5b-api-e-worker.md).
+- Desvio aprovado pelo tech lead (FLOW-15B-03): um único responsável pelos sinais, o tratador próprio, sem `enableShutdownHooks()`, porque o Nest 12 reenviaria o sinal. O sinal real vai em `app.close(signal)`.
+- Desvios e decisões: o FLOW-15B-11 não muda código. As únicas ocorrências de `toolchain-canary` no `git grep` são as ordens históricas 1.2, 1.4 e 1.5b e este handoff (exceção registrada pelo tech lead). O `PORT=0` passou a ser aceito pela API, para os testes.
+- Estado: em andamento.

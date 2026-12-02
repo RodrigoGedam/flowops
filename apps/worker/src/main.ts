@@ -54,13 +54,16 @@ function shutdown(signal: string): void {
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 // No Windows, process.kill(pid, "SIGTERM") mata o processo sem chamar o tratador.
-// Por isso o teste de processo, lá, pede o encerramento por uma mensagem IPC.
+// Por isso o teste de processo pede o encerramento por uma mensagem IPC. Esse canal
+// só existe com opt-in explícito (FLOWOPS_TEST_IPC_SHUTDOWN=1) e com IPC disponível.
 function onMessage(message: unknown): void {
 	if (message === "shutdown") {
 		shutdown("ipc");
 	}
 }
-process.on("message", onMessage);
+if (process.env.FLOWOPS_TEST_IPC_SHUTDOWN === "1" && process.send) {
+	process.on("message", onMessage);
+}
 
 // Com canal IPC, o ouvinte de mensagens mantém o processo vivo. Ao encerrar, solta
 // o ouvinte e fecha o canal para o processo terminar sozinho.

@@ -3,11 +3,13 @@ import {
 	Body,
 	Controller,
 	Get,
+	GoneException,
 	Post,
+	ServiceUnavailableException,
 } from "@nestjs/common";
 import { createLogger } from "@flowops/observability";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 
 // Rotas só dos testes: uma que falha de forma inesperada, uma com erro de
@@ -16,7 +18,23 @@ import { createApp } from "./app.js";
 class TestController {
 	@Get("boom")
 	boom(): never {
-		throw new Error("SECRET-INTERNAL-DETAIL password=hunter2");
+		// Marcadores fictícios na mensagem, na causa e numa propriedade da exceção.
+		const error = new Error("SECRET-INTERNAL-DETAIL password=hunter2", {
+			cause: new Error("SECRET-CAUSE-777"),
+		}) as Error & { secret?: string; code?: string };
+		error.secret = "SECRET-PROPERTY-888";
+		error.code = "ECONNRESET";
+		throw error;
+	}
+
+	@Get("gone")
+	gone(): never {
+		throw new GoneException("resource retired");
+	}
+
+	@Get("unavailable")
+	unavailable(): never {
+		throw new ServiceUnavailableException("SECRET-503-TEXT");
 	}
 
 	@Get("invalid")
@@ -43,12 +61,15 @@ interface LogEntry {
 
 let app: NestFastifyApplication;
 let lines: string[];
+let startup: LogEntry[];
 
 function entries(): LogEntry[] {
 	return lines.map((line) => JSON.parse(line) as LogEntry);
 }
 
-beforeEach(async () => {
+// Contrato: um app e um logger por processo. Aqui, um app por arquivo de teste (o
+// Vitest isola os arquivos); cada teste só zera as linhas já capturadas.
+beforeAll(async () => {
 	lines = [];
 	const logger = createLogger({
 		service: "api",
@@ -56,12 +77,17 @@ beforeEach(async () => {
 		level: "debug",
 		destination: { write: (line: string) => void lines.push(line) },
 	});
-	app = await createApp(logger, [TestController]);
+	app = await createApp(logger, { controllers: [TestController] });
 	await app.init();
 	await app.getHttpAdapter().getInstance().ready();
+	startup = entries();
 });
 
-afterEach(async () => {
+beforeEach(() => {
+	lines.length = 0;
+});
+
+afterAll(async () => {
 	await app.close();
 });
 
@@ -144,7 +170,87 @@ describe("problem details (RFC 9457)", () => {
 		// O mesmo ID está no log do erro, e é por ele que se acha a causa real.
 		const errorLog = entries().find((e) => e.msg === "unhandled exception");
 		expect(errorLog?.requestId).toBe(requestId);
-		expect(JSON.stringify(errorLog)).toContain("SECRET-INTERNAL-DETAIL");
+		// O log leva a classe, o código seguro e a stack, nunca a mensagem, a causa nem
+		// as propriedades da exceção (nem no log de conclusão da requisição).
+		expect(errorLog?.error).toMatchObject({
+			type: "Error",
+			code: "ECONNRESET",
+		});
+		const log = lines.join(String.fromCharCode(10));
+		for (const marker of [
+			"SECRET-INTERNAL-DETAIL",
+			"hunter2",
+			"SECRET-CAUSE-777",
+			"SECRET-PROPERTY-888",
+		]) {
+			expect(log).not.toContain(marker);
+		}
+		const completed = entries().find((e) => e.path === "/test/boom");
+		expect(completed?.statusCode).toBe(500);
+	});
+
+	it("keeps a valid 4xx status such as 410", async () => {
+		const response = await app.inject({ method: "GET", url: "/test/gone" });
+
+		expect(response.statusCode).toBe(410);
+		expect(response.json()).toMatchObject({
+			title: "Gone",
+			status: 410,
+			detail: "resource retired",
+		});
+	});
+
+	it("keeps a valid 5xx status with a generic detail and the cause in the log", async () => {
+		const response = await app.inject({
+			method: "GET",
+			url: "/test/unavailable",
+		});
+
+		expect(response.statusCode).toBe(503);
+		expect(response.headers["content-type"]).toMatch(
+			/^application\/problem\+json/,
+		);
+		const body = response.json<Record<string, unknown>>();
+		expect(body).toMatchObject({
+			title: "Service Unavailable",
+			status: 503,
+			detail: "The server could not complete the request.",
+		});
+		expect(response.body).not.toContain("SECRET-503-TEXT");
+		const errorLog = entries().find((e) => e.msg === "unhandled exception");
+		expect(errorLog?.requestId).toBe(response.headers["x-request-id"]);
+		expect(lines.join(String.fromCharCode(10))).not.toContain(
+			"SECRET-503-TEXT",
+		);
+	});
+
+	it("answers Fastify routing errors (malformed URL) in the same format", async () => {
+		const response = await app.inject({ method: "GET", url: "/%ZZ" });
+
+		expect(response.statusCode).toBe(400);
+		expect(response.headers["content-type"]).toMatch(
+			/^application\/problem\+json/,
+		);
+		const body = response.json<Record<string, unknown>>();
+		expect(body).toMatchObject({
+			title: "Bad Request",
+			status: 400,
+			detail: "The request could not be processed.",
+			requestId: response.headers["x-request-id"],
+		});
+		const frameworkLog = entries().find((e) => e.msg === "framework error");
+		expect(frameworkLog?.requestId).toBe(body.requestId);
+		expect(lines.join(String.fromCharCode(10))).not.toContain("%ZZ");
+	});
+});
+
+describe("framework logger", () => {
+	it("sends Nest startup diagnostics through the shared JSON logger", () => {
+		// Linhas do próprio Nest (contexto RoutesResolver, RouterExplorer...) saem em
+		// JSON, com os campos base do logger compartilhado.
+		const nest = startup.filter((e) => typeof e.context === "string");
+		expect(nest.length).toBeGreaterThan(0);
+		expect(nest.every((e) => e.service === "api")).toBe(true);
 	});
 });
 

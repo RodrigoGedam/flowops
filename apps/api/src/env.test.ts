@@ -26,7 +26,7 @@ describe("loadEnv", () => {
 		});
 	});
 
-	it.each(["abc", "0", "65536", "-1", "3000abc", ""])(
+	it.each(["abc", "65536", "-1", "3000abc", ""])(
 		"rejects PORT=%j naming the variable but never the value",
 		(port) => {
 			let caught: unknown;
@@ -41,6 +41,26 @@ describe("loadEnv", () => {
 			if (port !== "") {
 				expect(message).not.toContain(port);
 			}
+		},
+	);
+
+	it("accepts PORT=0 (ephemeral port)", () => {
+		expect(loadEnv({ PORT: "0" }).PORT).toBe(0);
+	});
+
+	it.each(["[", ":", "", "[::1]", "a b", "-a.com", "a..b"])(
+		"rejects HOST=%j naming only HOST",
+		(host) => {
+			expect(() => loadEnv({ HOST: host })).toThrow(
+				/^Invalid environment variable\(s\): HOST$/,
+			);
+		},
+	);
+
+	it.each(["::1", "127.0.0.1", "0.0.0.0", "localhost", "api.example.test"])(
+		"accepts HOST=%s",
+		(host) => {
+			expect(loadEnv({ HOST: host }).HOST).toBe(host);
 		},
 	);
 

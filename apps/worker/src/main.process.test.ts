@@ -41,18 +41,30 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
 interface Running {
 	child: ChildProcess;
 	output: () => string;
+	// Preenchidos pelos eventos "error" e "close", ouvidos desde o spawn.
+	state: { error?: Error; closed: boolean; code: number | null };
 }
 
+// "close" (e não "exit") só dispara depois que stdout e stderr terminam de ser
+// lidos: a saída conferida pelo teste está completa.
 function track(child: ChildProcess, streams: Readable[]): Running {
 	children.push(child);
 	let text = "";
+	const state: Running["state"] = { closed: false, code: null };
+	child.on("error", (error) => {
+		state.error = error;
+	});
+	child.on("close", (code) => {
+		state.closed = true;
+		state.code = code;
+	});
 	for (const stream of streams) {
 		stream.setEncoding("utf8");
 		stream.on("data", (chunk: string) => {
 			text += chunk;
 		});
 	}
-	return { child, output: () => text };
+	return { child, output: () => text, state };
 }
 
 // Sem canal IPC: stdout e stderr por pipes. É como o worker roda num terminal.
@@ -71,34 +83,35 @@ async function waitFor(
 ): Promise<void> {
 	const start = Date.now();
 	while (!running.output().includes(text)) {
-		if (running.child.exitCode !== null) {
-			throw new Error(`process exited early:\n${running.output()}`);
+		if (running.state.error) {
+			throw running.state.error;
+		}
+		if (running.state.closed) {
+			throw new Error(`process exited early:
+${running.output()}`);
 		}
 		if (Date.now() - start > timeoutMs) {
-			throw new Error(
-				`timeout waiting for "${text}":\n${running.output()}`,
-			);
+			throw new Error(`timeout waiting for "${text}":
+${running.output()}`);
 		}
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 }
 
+// Espera o evento "close": o código de saída e a saída completa só valem depois dele.
 async function waitForExit(running: Running): Promise<number | null> {
-	const { child } = running;
-	if (child.exitCode !== null) {
-		return child.exitCode;
+	const start = Date.now();
+	while (!running.state.closed) {
+		if (running.state.error) {
+			throw running.state.error;
+		}
+		if (Date.now() - start > EXIT_TIMEOUT_MS) {
+			throw new Error(`process did not exit:
+${running.output()}`);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(
-			() =>
-				reject(new Error(`process did not exit:\n${running.output()}`)),
-			EXIT_TIMEOUT_MS,
-		);
-		child.once("exit", (code) => {
-			clearTimeout(timer);
-			resolve(code);
-		});
-	});
+	return running.state.code;
 }
 
 describe("worker process", { timeout: 40_000 }, () => {
@@ -130,7 +143,7 @@ describe("worker process", { timeout: 40_000 }, () => {
 	// Mesmo shutdown(), acionado por uma mensagem IPC. Roda em qualquer sistema.
 	it("exits 0 on an IPC shutdown message", async () => {
 		const child = fork(mainPath, [], {
-			env: cleanEnv({}),
+			env: cleanEnv({ FLOWOPS_TEST_IPC_SHUTDOWN: "1" }),
 			// Sem os argumentos do worker do Vitest, que não valem para o processo filho.
 			execArgv: [],
 			silent: true,
@@ -147,6 +160,25 @@ describe("worker process", { timeout: 40_000 }, () => {
 		expect(log).toContain("shutdown started");
 		expect(log).toContain("shutdown complete");
 		expect(log).toContain('"service":"worker"');
+	});
+
+	// Sem o opt-in FLOWOPS_TEST_IPC_SHUTDOWN=1, uma mensagem IPC não encerra o processo.
+	it("ignores an IPC shutdown message without the test opt-in", async () => {
+		const child = fork(mainPath, [], {
+			env: cleanEnv({}),
+			execArgv: [],
+			silent: true,
+		});
+		const running = track(child, [
+			child.stdout as Readable,
+			child.stderr as Readable,
+		]);
+		await waitFor(running, "worker ready", READY_TIMEOUT_MS);
+
+		child.send("shutdown");
+		await new Promise((resolve) => setTimeout(resolve, 1_500));
+		expect(running.state.closed).toBe(false);
+		expect(running.output()).not.toContain("shutdown started");
 	});
 
 	it("exits with a non-zero code on an invalid variable, without printing its value", async () => {

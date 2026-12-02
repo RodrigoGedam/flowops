@@ -11,16 +11,16 @@ pnpm dev:api
 curl http://127.0.0.1:3000/health   # {"status":"ok"}
 ```
 
-`Ctrl+C` (SIGINT) ou SIGTERM encerram a API de forma limpa, com saída 0.
+`Ctrl+C` (SIGINT) ou SIGTERM encerram a API de forma limpa, com saída 0. O encerramento por mensagem IPC (usado pelos testes no Windows) só existe com `FLOWOPS_TEST_IPC_SHUTDOWN=1` e com canal IPC.
 
 ## Variáveis de ambiente
 
-| Variável    | Padrão        | Valores                                                      |
-| ----------- | ------------- | ------------------------------------------------------------ |
-| `NODE_ENV`  | `development` | `development`, `test`, `production`                          |
-| `HOST`      | `127.0.0.1`   | nome ou IP; só a máquina local por padrão                    |
-| `PORT`      | `3000`        | 1 a 65535                                                    |
-| `LOG_LEVEL` | `info`        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` |
+| Variável    | Padrão        | Valores                                                                      |
+| ----------- | ------------- | ---------------------------------------------------------------------------- |
+| `NODE_ENV`  | `development` | `development`, `test`, `production`                                          |
+| `HOST`      | `127.0.0.1`   | IP (sem colchetes) ou nome de host (RFC 1123); só a máquina local por padrão |
+| `PORT`      | `3000`        | 0 a 65535 (0 pede uma porta livre; o log de prontidão informa a efetiva)     |
+| `LOG_LEVEL` | `info`        | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                 |
 
 Uma variável inválida encerra o processo com código 1 e a mensagem cita só o nome dela, nunca o valor. A API ainda não usa o `DATABASE_URL`.
 

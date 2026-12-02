@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "@flowops/observability";
 import type { Options } from "pino-http";
+import { safeErrorFields } from "./safe-error.js";
 
 // Caminho sem a query string. A query pode trazer tokens (?token=...), e o log
 // só precisa saber qual rota foi chamada.
@@ -60,7 +61,8 @@ export function httpLoggingOptions(logger: Logger): Options {
 			path: pathOf(req),
 			statusCode: res.statusCode,
 			responseTime: value.responseTime,
-			err: value.err,
+			// Só classe, código e stack sem a mensagem (ver safe-error.ts).
+			error: safeErrorFields(value.err),
 		}),
 	};
 }

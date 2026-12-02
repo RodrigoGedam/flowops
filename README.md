@@ -18,6 +18,7 @@ Rode na raiz do repositório.
 
     ```sh
     pnpm install --frozen-lockfile
+    bash scripts/check-hygiene.sh index
     pnpm format:check
     ```
 
@@ -25,11 +26,11 @@ Rode na raiz do repositório.
 
     ```sh
     cp .env.example .env
-    docker compose up -d --wait
+    docker compose -p flowops up -d --wait
     pnpm db:migrate
     ```
 
-    Para usar um projeto Compose isolado, acrescente `-p <nome>` ao `docker compose` (por exemplo, `docker compose -p flowops-proof up -d --wait`). Detalhes do banco, como a porta 5432 ocupada: [README do pacote](packages/database/README.md).
+    O `-p flowops` dá nome ao projeto Compose: use o mesmo nome na subida e na limpeza (passo 6), e outro nome para um banco isolado (por exemplo, `-p flowops-proof`). Detalhes do banco, como a porta 5432 ocupada: [README do pacote](packages/database/README.md).
 
 3. Rode as verificações. Os testes de processo da API e do worker executam o JavaScript compilado, então o `pnpm typecheck` (ou o `pnpm build`) vem antes do `pnpm test`:
 
@@ -39,6 +40,7 @@ Rode na raiz do repositório.
     pnpm test
     pnpm build
     pnpm db:check
+    bash scripts/check-hygiene-test.sh
     pnpm test:integration
     ```
 
@@ -67,6 +69,6 @@ Rode na raiz do repositório.
 
     Detalhes: [`apps/worker`](apps/worker/README.md).
 
-6. Ao terminar, pare o banco com `docker compose down` (mantém os dados) ou `docker compose down -v` (também apaga o volume deste projeto).
+6. Ao terminar, pare o banco com o mesmo nome de projeto: `docker compose -p flowops down` (mantém os dados) ou `docker compose -p flowops down -v` (também apaga o volume deste projeto).
 
 Nesta etapa a API e o worker ainda não usam o banco. Os logs são JSON, com `service` e `env`.

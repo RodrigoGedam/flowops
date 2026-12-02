@@ -12,6 +12,8 @@ pnpm dev:worker
 
 O worker fica vivo mesmo sem canal IPC: um temporizador ativo, sem `unref()`, segura o processo. `Ctrl+C` (SIGINT) ou SIGTERM chamam o `shutdown()`, que cancela o temporizador, registra o fim e sai com código 0 (com prazo máximo de 10 s).
 
+O encerramento por mensagem IPC (usado pelos testes no Windows) só existe com `FLOWOPS_TEST_IPC_SHUTDOWN=1` e com canal IPC. Sem o opt-in, a mensagem é ignorada.
+
 ## Variáveis de ambiente
 
 | Variável    | Padrão        | Valores                                                      |

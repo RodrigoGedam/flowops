@@ -5,7 +5,6 @@ import {
 	type ChildProcessByStdio,
 } from "node:child_process";
 import { existsSync } from "node:fs";
-import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { Readable } from "node:stream";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -44,34 +43,46 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
 	return { ...env, ...extra };
 }
 
-async function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			const address = server.address();
-			const port =
-				typeof address === "object" && address ? address.port : 0;
-			server.close(() => resolve(port));
-		});
-	});
+// PORT=0 pede uma porta livre ao sistema; o log de prontidão informa a porta efetiva.
+function readyPort(output: string): number {
+	const line = output
+		.split(String.fromCharCode(10))
+		.find((l) => l.includes("api ready"));
+	const port = (JSON.parse(line ?? "{}") as { port?: unknown }).port;
+	if (typeof port !== "number") {
+		throw new Error(`no port in the ready log:
+${output}`);
+	}
+	return port;
 }
 
 interface Running {
 	child: ChildProcess;
 	output: () => string;
+	// Preenchidos pelos eventos "error" e "close", ouvidos desde o spawn.
+	state: { error?: Error; closed: boolean; code: number | null };
 }
 
+// "close" (e não "exit") só dispara depois que stdout e stderr terminam de ser
+// lidos: a saída conferida pelo teste está completa.
 function track(child: ChildProcess, streams: Readable[]): Running {
 	children.push(child);
 	let text = "";
+	const state: Running["state"] = { closed: false, code: null };
+	child.on("error", (error) => {
+		state.error = error;
+	});
+	child.on("close", (code) => {
+		state.closed = true;
+		state.code = code;
+	});
 	for (const stream of streams) {
 		stream.setEncoding("utf8");
 		stream.on("data", (chunk: string) => {
 			text += chunk;
 		});
 	}
-	return { child, output: () => text };
+	return { child, output: () => text, state };
 }
 
 async function waitFor(
@@ -81,34 +92,35 @@ async function waitFor(
 ): Promise<void> {
 	const start = Date.now();
 	while (!running.output().includes(text)) {
-		if (running.child.exitCode !== null) {
-			throw new Error(`process exited early:\n${running.output()}`);
+		if (running.state.error) {
+			throw running.state.error;
+		}
+		if (running.state.closed) {
+			throw new Error(`process exited early:
+${running.output()}`);
 		}
 		if (Date.now() - start > timeoutMs) {
-			throw new Error(
-				`timeout waiting for "${text}":\n${running.output()}`,
-			);
+			throw new Error(`timeout waiting for "${text}":
+${running.output()}`);
 		}
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 }
 
+// Espera o evento "close": o código de saída e a saída completa só valem depois dele.
 async function waitForExit(running: Running): Promise<number | null> {
-	const { child } = running;
-	if (child.exitCode !== null) {
-		return child.exitCode;
+	const start = Date.now();
+	while (!running.state.closed) {
+		if (running.state.error) {
+			throw running.state.error;
+		}
+		if (Date.now() - start > EXIT_TIMEOUT_MS) {
+			throw new Error(`process did not exit:
+${running.output()}`);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(
-			() =>
-				reject(new Error(`process did not exit:\n${running.output()}`)),
-			EXIT_TIMEOUT_MS,
-		);
-		child.once("exit", (code) => {
-			clearTimeout(timer);
-			resolve(code);
-		});
-	});
+	return running.state.code;
 }
 
 describe("api process", { timeout: 40_000 }, () => {
@@ -117,17 +129,17 @@ describe("api process", { timeout: 40_000 }, () => {
 	it.runIf(process.platform !== "win32")(
 		"serves /health and exits 0 with a real SIGTERM",
 		async () => {
-			const port = await freePort();
 			const child: ChildProcessByStdio<null, Readable, Readable> = spawn(
 				process.execPath,
 				[mainPath],
 				{
-					env: cleanEnv({ PORT: String(port) }),
+					env: cleanEnv({ PORT: "0" }),
 					stdio: ["ignore", "pipe", "pipe"],
 				},
 			);
 			const running = track(child, [child.stdout, child.stderr]);
 			await waitFor(running, "api ready", READY_TIMEOUT_MS);
+			const port = readyPort(running.output());
 
 			const response = await fetch(`http://127.0.0.1:${port}/health`);
 			expect(response.status).toBe(200);
@@ -140,9 +152,8 @@ describe("api process", { timeout: 40_000 }, () => {
 
 	// Mesmo shutdown(), acionado por uma mensagem IPC. Roda em qualquer sistema.
 	it("serves /health and exits 0 on an IPC shutdown message", async () => {
-		const port = await freePort();
 		const child = fork(mainPath, [], {
-			env: cleanEnv({ PORT: String(port) }),
+			env: cleanEnv({ PORT: "0", FLOWOPS_TEST_IPC_SHUTDOWN: "1" }),
 			// Sem os argumentos do worker do Vitest, que não valem para o processo filho.
 			execArgv: [],
 			silent: true,
@@ -152,6 +163,7 @@ describe("api process", { timeout: 40_000 }, () => {
 			child.stderr as Readable,
 		]);
 		await waitFor(running, "api ready", READY_TIMEOUT_MS);
+		const port = readyPort(running.output());
 
 		const response = await fetch(`http://127.0.0.1:${port}/health`);
 		expect(response.status).toBe(200);
@@ -164,6 +176,25 @@ describe("api process", { timeout: 40_000 }, () => {
 		expect(log).toContain("shutdown started");
 		expect(log).toContain("shutdown complete");
 		expect(log).toContain('"service":"api"');
+	});
+
+	// Sem o opt-in FLOWOPS_TEST_IPC_SHUTDOWN=1, uma mensagem IPC não encerra o processo.
+	it("ignores an IPC shutdown message without the test opt-in", async () => {
+		const child = fork(mainPath, [], {
+			env: cleanEnv({ PORT: "0" }),
+			execArgv: [],
+			silent: true,
+		});
+		const running = track(child, [
+			child.stdout as Readable,
+			child.stderr as Readable,
+		]);
+		await waitFor(running, "api ready", READY_TIMEOUT_MS);
+
+		child.send("shutdown");
+		await new Promise((resolve) => setTimeout(resolve, 1_500));
+		expect(running.state.closed).toBe(false);
+		expect(running.output()).not.toContain("shutdown started");
 	});
 
 	it("exits with a non-zero code on an invalid variable, without printing its value", async () => {
