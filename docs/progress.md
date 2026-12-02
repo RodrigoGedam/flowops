@@ -636,3 +636,31 @@
     - FLOW-15A-16 (baixa): o teste do FLOW-15A-12 passaria mesmo sem a correção;
     - FLOW-15A-17 (baixa): escapes `%00` e UTF-8 inválido na URL não são recusados com mensagem própria.
 - Estado: em andamento, aguardando a inspeção do diff do tech lead, o PR e a aprovação do Rodrigo.
+
+## 1.5b — Esqueleto de API e worker
+
+- Data: 02/12/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.5b.
+- Registro do tech lead (02/12/2026): a 1.5a foi aprovada pelo Rodrigo e integrada à `main` por fast-forward até `bc29140`. O PR #4 está merged, e os jobs `verify` e `integration` passaram (37/37 testes de integração no Linux). A branch remota foi apagada. Estado da 1.5a: concluído e validado.
+- Branch e commit: `etapa/1.5b-api-e-worker`, base `bc29140` (`main`). Commits de código: `238aba7` (logger), `52066a9` (API), `a46c985` (worker) e `0ebd08f` (remoção do canário). O commit de documentação é o que introduz este registro.
+- Objetivo e critérios de aceitação: dois processos, `apps/api` e `apps/worker`, que sobem, registram logs JSON pelo mesmo logger e encerram de forma limpa; API com health check, validação de ambiente e erros RFC 9457; remoção do `toolchain-canary`. Aceite na [ordem 1.5b](work-orders/1.5b.md).
+- Alterações realizadas:
+    - `packages/observability`: `createLogger` (pino, campos `service` e `env`, `redact` de `authorization` e `cookie`).
+    - `apps/api`: NestJS com Fastify, `GET /health`, `env.ts` com Zod (`NODE_ENV`, `HOST`, `PORT`, `LOG_LEVEL`), filtro global RFC 9457 com `requestId` gerado no servidor (`x-request-id`), log da requisição sem corpo, query string nem cabeçalhos, `shutdown()` único (SIGTERM, SIGINT e IPC) com prazo de 10 s.
+    - `apps/worker`: `env.ts`, laço ocioso com temporizador ativo, `shutdown()` único com o mesmo prazo.
+    - Raiz: scripts `dev:api` e `dev:worker`, `.env.example`, `tsconfig.json`, `AGENTS.md` (comandos de prova) e README de setup.
+    - `packages/toolchain-canary` removido, com as referências em `tsconfig.json`, no lockfile e na nota 1.2.
+- Arquivos relevantes: `packages/observability/`, `apps/api/`, `apps/worker/`, `package.json`, `tsconfig.json`, `.env.example`, `README.md`, `AGENTS.md` e a [nota técnica](technical/1.5b-api-e-worker.md).
+- Decisões e ADRs: sem ADR. Decorators nos testes sem `unplugin-swc`: `@Inject(LOGGER)` explícito, sem dependência nova. Detalhes na nota técnica.
+- Documento técnico (docs/technical/): [1.5b — Esqueleto de API e worker](technical/1.5b-api-e-worker.md), com versões, fontes e a diferença de SIGTERM no Windows.
+- Worker e revisor (modelo/esforço pedido e observado): worker pedido Claude Sonnet 5.5 medium; observado `claude-sonnet-5-5`, com `CLAUDE_EFFORT=medium`. Inspetor previsto: Codex, ainda não executado.
+- Desvios da ordem:
+    - Os `package.json` de `apps/api` e `apps/worker` entraram no primeiro commit (`238aba7`), junto com o do logger, porque o `pnpm install` do lock precisava dos três; o código dos apps veio nos commits seguintes.
+    - O `git grep toolchain-canary` ainda acha as ordens de trabalho 1.2, 1.4 e 1.5b e este handoff, que são históricos e fora dos arquivos da ordem.
+    - O `@nestjs/testing` está instalado, como a ordem prevê, mas os testes atuais usam o `createApp` direto.
+    - O teste de `SIGTERM` real fica pulado no Windows e só roda no CI Linux.
+- Comandos de validação e resultados reais: ver o registro de execução abaixo, preenchido depois da prova do HEAD final num clone limpo.
+- Último commit verde antes deste registro: `0ebd08f`.
+- Pendências, riscos e limitações: o log registra o caminho, não o padrão da rota; a prontidão com banco, o `bodyLimit` e o leitor JSON próprio ficam para a 2.6a; o `SIGTERM` real depende do CI Linux.
+- Próxima ação recomendada: prova no clone limpo, inspeção do Codex, e depois push e PR com a autorização do Rodrigo.
+- Estado: em andamento.

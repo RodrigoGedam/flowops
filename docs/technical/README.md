@@ -4,3 +4,4 @@
 - [1.2 — TypeScript, lint e testes](1.2-typescript-lint-testes.md)
 - [1.3 — CI inicial](1.3-ci-inicial.md)
 - [1.4 — Banco local e migrations](1.4-banco-e-migrations.md)
+- [1.5b — Esqueleto de API e worker](1.5b-api-e-worker.md)

@@ -70,6 +70,8 @@ Rode na raiz do projeto. No Windows, use o Git Bash para a higiene e a formataç
 | Migrations             | `pnpm db:migrate`                | 1.4             |
 | Revisão das migrations | `pnpm db:check`                  | 1.4             |
 | Integração             | `pnpm test:integration`          | 1.4             |
+| API local              | `pnpm dev:api`                   | 1.5b            |
+| Worker local           | `pnpm dev:worker`                | 1.5b            |
 | E2E                    | `pnpm test:e2e` (futuro)         | 4.4             |
 
 ## Higiene do Git
