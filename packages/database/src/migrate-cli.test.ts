@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const marker = "fictitious-marker";
 
 const servers: Server[] = [];
+// Quantas conexões os servidores de teste receberam.
+let connections = 0;
 
 // Servidor mínimo: fala só o bastante do protocolo do PostgreSQL para o driver
 // receber um erro com o código e o texto escolhidos. Não precisa de Docker.
@@ -17,6 +19,7 @@ async function failingServer(code: string): Promise<string> {
 	// O tamanho declarado inclui os 4 bytes dele mesmo.
 	header.writeInt32BE(fields.length + 4, 1);
 	const server = createServer((socket) => {
+		connections++;
 		socket.once("data", () => socket.end(Buffer.concat([header, fields])));
 	});
 	servers.push(server);
@@ -52,6 +55,7 @@ async function runCli(url: string) {
 
 describe("db:migrate output", () => {
 	afterEach(async () => {
+		connections = 0;
 		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
 		await Promise.all(
@@ -103,6 +107,32 @@ describe("db:migrate output", () => {
 			stderr: "Falha ao aplicar as migrations (etapa: conexão, código: ECONNREFUSED)",
 			exitCode: 1,
 		});
+	});
+
+	// FLOW-14-B01: com PGPORT ou PGOPTIONS no ambiente, o driver mudaria a
+	// conexão. O CLI recusa antes de abrir qualquer conexão.
+	it.each(["PGPORT", "PGOPTIONS"])(
+		"refuses %s in the environment without connecting",
+		async (name) => {
+			const url = await failingServer("28P01");
+			vi.stubEnv(name, marker);
+
+			const result = await runCli(url);
+
+			expect(result.exitCode).toBe(1);
+			expect(result.stderr).toContain(
+				`(etapa: configuração): variáveis de ambiente do driver definidas (${name})`,
+			);
+			expect(result.stderr).not.toContain(marker);
+			expect(connections).toBe(0);
+		},
+	);
+
+	it("connects when no PG variable is set", async () => {
+		const result = await runCli(await failingServer("28P01"));
+
+		expect(result.stderr).toContain("etapa: conexão, código: 28P01");
+		expect(connections).toBe(1);
 	});
 
 	it("keeps the messages written by the project", async () => {

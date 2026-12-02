@@ -17,6 +17,9 @@ const parseAsDriver = createRequire(fromHere.resolve("pg"))(
 const onlyAllowed = "só os parâmetros sslmode e application_name";
 const badHost = "o host não pode começar com / nem conter %";
 const outerBlank = "há espaço em branco no início ou no fim";
+const noSpace = "há espaço ou caractere de controle no meio";
+const badSsl = "sslmode deve ser disable, prefer, require ou verify-full";
+const needsVerify = "use sslmode=verify-full";
 const local = `postgres://flowops:${marker}@127.0.0.1:5432/flowops`;
 
 describe("parseDatabaseUrl", () => {
@@ -27,13 +30,18 @@ describe("parseDatabaseUrl", () => {
 		`${local}?sslmode=disable`,
 		`${local}?application_name=flowops-migrate`,
 		`${local}?sslmode=require&application_name=flowops%20migrate`,
+		`${local}?sslmode=prefer`,
+		`postgres://flowops:${marker}@[::1]:5432/flowops`,
+		`postgres://flowops:${marker}@db.example.test/flowops?sslmode=verify-full`,
+		// Espaço escrito como %20, na senha e no parâmetro.
+		`postgres://flowops:p%20w%2Fd@127.0.0.1/flowops?application_name=a%20b`,
 	])("accepts a valid URL and returns it unchanged (%#)", (url) => {
 		expect(parseDatabaseUrl(url)).toBe(url);
 	});
 
 	it.each([
 		[
-			`postgres://flowops:p%40ss@db.example.test:6543/flowops?sslmode=disable&application_name=x%20y`,
+			`postgres://flowops:p%40ss@db.example.test:6543/flowops?sslmode=verify-full&application_name=x%20y`,
 			{
 				host: "db.example.test",
 				port: "6543",
@@ -84,6 +92,58 @@ describe("parseDatabaseUrl", () => {
 		["a leading control character", `\u0001${local}`, outerBlank],
 		["a leading non-breaking space", ` ${local}`, outerBlank],
 		["text that is not a URL", marker, "não é uma URL"],
+		// FLOW-14-B03: o driver recodifica a URL com espaço e muda a senha.
+		[
+			"a literal space in the password",
+			`postgres://flowops:a b%2F${marker}@127.0.0.1/flowops`,
+			noSpace,
+		],
+		[
+			"a literal space in the query",
+			`${local}?application_name=a b`,
+			noSpace,
+		],
+		[
+			"a literal space in the path",
+			`postgres://flowops:${marker}@127.0.0.1/flow ops`,
+			noSpace,
+		],
+		[
+			"a tab in the middle",
+			`postgres://flowops:${marker}@127.0.0.1/flow\tops`,
+			noSpace,
+		],
+		// FLOW-14-B02: sslmode só aceita quatro valores.
+		["sslmode=no-verify", `${local}?sslmode=no-verify`, badSsl],
+		["sslmode=verify-ca", `${local}?sslmode=verify-ca`, badSsl],
+		["sslmode=allow", `${local}?sslmode=allow`, badSsl],
+		["an empty sslmode", `${local}?sslmode=`, badSsl],
+		["sslmode in another case", `${local}?sslmode=REQUIRE`, badSsl],
+		[
+			"a repeated sslmode",
+			`${local}?sslmode=disable&sslmode=verify-full`,
+			"sslmode aparece mais de uma vez",
+		],
+		[
+			"a remote host without sslmode",
+			`postgres://flowops:${marker}@db.example.test/flowops`,
+			needsVerify,
+		],
+		[
+			"a remote host with sslmode=require",
+			`postgres://flowops:${marker}@db.example.test/flowops?sslmode=require`,
+			needsVerify,
+		],
+		[
+			"a remote host with sslmode=disable",
+			`postgres://flowops:${marker}@10.0.0.5/flowops?sslmode=disable`,
+			needsVerify,
+		],
+		[
+			"a host that only starts like localhost",
+			`postgres://flowops:${marker}@localhost.example.test/flowops?sslmode=prefer`,
+			needsVerify,
+		],
 		[
 			"another scheme",
 			`mysql://flowops:${marker}@127.0.0.1/flowops`,
@@ -125,7 +185,7 @@ describe("parseDatabaseUrl", () => {
 		],
 		[
 			"an encoded host that the driver reads literally",
-			`postgres://%6Aocalhost/${marker}?application_name=a b`,
+			`postgres://%6Aocalhost/${marker}?application_name=a%!`,
 			badHost,
 		],
 		[

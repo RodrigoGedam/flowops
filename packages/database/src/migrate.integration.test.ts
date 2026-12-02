@@ -1,6 +1,7 @@
 import {
 	appendFileSync,
 	cpSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -292,6 +293,93 @@ describe("applyMigrations", () => {
 		await expect(applyMigrations(database.pool)).rejects.toThrow(
 			"o journal só",
 		);
+	});
+
+	// FLOW-14-B05: o Drizzle monta o caminho do SQL com a tag sem conferi-la.
+	describe("journal tags", () => {
+		const notSimple = "não é um nome simples de arquivo";
+		let invalidCases = 0;
+
+		// Troca a tag da última entrada do journal de uma cópia.
+		function withTag(tag: unknown): string {
+			const folder = migrationsCopy([newer]);
+			const journal = readJournal(folder);
+			const last = journal.entries.at(-1);
+			if (!last) {
+				throw new Error("entrada inexistente no journal");
+			}
+			last.tag = tag as string;
+			writeFileSync(
+				join(folder, "meta", "_journal.json"),
+				JSON.stringify(journal),
+			);
+			return folder;
+		}
+
+		it("does not read a SQL file outside the validated copy", async () => {
+			const database = await emptyDatabase("tag_escape");
+			// A cópia privada fica em tmpdir(), pasta irmã deste arquivo.
+			const name = `flowops-escape-${String(Date.now())}`;
+			const outside = join(tmpdir(), `${name}.sql`);
+			folders.push(outside);
+			writeFileSync(
+				outside,
+				'CREATE TABLE "t_escaped" ("id" integer);\n',
+			);
+
+			await expect(
+				applyMigrations(database.pool, withTag(`../${name}`)),
+			).rejects.toThrow(notSimple);
+			expect(await exists(database, "t_escaped")).toBe(false);
+			expect(await exists(database, "drizzle.__drizzle_migrations")).toBe(
+				false,
+			);
+			expect(await lockIsFree(database)).toBe(true);
+		});
+
+		it.each([
+			["a subfolder", "sub/9002_newer"],
+			["a backslash", "sub\\9002_newer"],
+			["parent segments", ".."],
+			["a name that starts with a dot", ".9002_newer"],
+			["a drive letter", "C:9002_newer"],
+			["an absolute path", join(tmpdir(), "9002_newer")],
+			["a name that is not text", 42],
+			["an empty name", ""],
+		])("rejects a tag with %s", async (_case, tag) => {
+			const database = await emptyDatabase(
+				`tag_invalid_${String(++invalidCases)}`,
+			);
+
+			await expect(
+				applyMigrations(database.pool, withTag(tag)),
+			).rejects.toThrow(notSimple);
+			expect(await exists(database, "t_9002_newer")).toBe(false);
+		});
+
+		it("rejects a tag whose SQL is missing or is not a regular file", async () => {
+			const database = await emptyDatabase("tag_not_file");
+			const missing = withTag("9003_missing");
+			const directory = withTag("9004_directory");
+			mkdirSync(join(directory, "9004_directory.sql"));
+
+			for (const folder of [missing, directory]) {
+				await expect(
+					applyMigrations(database.pool, folder),
+				).rejects.toThrow("não é um arquivo comum");
+			}
+		});
+
+		it("keeps the tag text out of the message", async () => {
+			const database = await emptyDatabase("tag_message");
+
+			const message = await outcomeOf(
+				applyMigrations(database.pool, withTag("../fictitious-marker")),
+			);
+
+			expect(message).toContain(notSimple);
+			expect(message).not.toContain("fictitious-marker");
+		});
 	});
 
 	it(

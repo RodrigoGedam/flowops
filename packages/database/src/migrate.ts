@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { cp, lstat, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,6 +52,57 @@ function difference(
 		return "a data";
 	}
 	return row.hash === expected?.hash ? undefined : "o hash";
+}
+
+// Nome simples de arquivo: letras, números, "_", "-" e ".", sem começar por ponto
+// nem conter "..". Barra, contrabarra, ":" (unidade do Windows) e caminho absoluto
+// ficam de fora por não estarem na lista.
+const SIMPLE_TAG = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
+
+// O Drizzle monta o caminho do SQL como "<pasta>/<tag>.sql" sem conferir a tag.
+// Uma tag editada à mão ("../x") faria o migrator ler, e o banco executar, um
+// arquivo de fora da cópia validada. Aqui cada tag é conferida antes dele.
+// As mensagens citam só a posição, nunca o texto da tag.
+async function assertJournalTagsInside(copy: string): Promise<void> {
+	let journal: unknown;
+	try {
+		journal = JSON.parse(
+			await readFile(join(copy, "meta", "_journal.json"), "utf8"),
+		);
+	} catch {
+		throw new ProjectError("o journal das migrations não pôde ser lido.");
+	}
+	const entries =
+		typeof journal === "object" && journal !== null && "entries" in journal
+			? journal.entries
+			: undefined;
+	if (!Array.isArray(entries)) {
+		throw new ProjectError("o journal das migrations não tem entradas.");
+	}
+	for (const [index, entry] of (entries as unknown[]).entries()) {
+		const tag =
+			typeof entry === "object" && entry !== null && "tag" in entry
+				? entry.tag
+				: undefined;
+		if (
+			typeof tag !== "string" ||
+			!SIMPLE_TAG.test(tag) ||
+			tag.includes("..")
+		) {
+			throw new ProjectError(
+				`a tag da entrada ${index + 1} do journal não é um nome simples de arquivo.`,
+			);
+		}
+		// lstat não segue link: precisa ser um arquivo comum dentro da cópia.
+		const file = await lstat(join(copy, `${tag}.sql`)).catch(
+			() => undefined,
+		);
+		if (!file?.isFile()) {
+			throw new ProjectError(
+				`o SQL da entrada ${index + 1} do journal não é um arquivo comum da pasta de migrations.`,
+			);
+		}
+	}
 }
 
 // O migrator do Drizzle só olha a data da última migration aplicada: ele pularia
@@ -178,6 +229,7 @@ export async function applyMigrations(
 		// A cópia só é feita com a trava na mão: durante a espera os arquivos
 		// podem mudar.
 		await withPrivateCopy(folder, async (copy) => {
+			await assertJournalTagsInside(copy);
 			const journal = readMigrationFiles({ migrationsFolder: copy });
 			await assertValidHistory(client, journal);
 			onStage("aplicação");

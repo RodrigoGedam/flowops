@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { safeErrorCode } from "./errors.js";
+import { ProjectError, safeErrorCode } from "./errors.js";
 
 // Só o código do erro: a mensagem e o objeto podem trazer dados da conexão (o pg
 // anexa a conexão, com a senha, ao erro). Na 1.5 este aviso passa para o logger.
@@ -9,7 +9,49 @@ export function reportConnectionError(error: Error): void {
 	console.error(`database: erro de conexão (código: ${code})`);
 }
 
+// Variáveis de ambiente que o driver lê quando a configuração não traz o valor.
+// Fonte: pg 8.23.1, lib/connection-parameters.js (função val(), que usa "PG" mais o
+// nome do campo em maiúsculas, e PGAPPNAME, PGSSLNEGOTIATION e PGCONNECT_TIMEOUT)
+// e readSSLConfigFromEnvironment (PGSSLMODE). PGHOSTADDR e PGCLIENTENCODING são da
+// libpq e o pg 8.23.1 não as lê; ficam na lista por cautela. Ao atualizar o pg,
+// confira de novo.
+export const DRIVER_ENVIRONMENT_VARIABLES: readonly string[] = [
+	"PGHOST",
+	"PGHOSTADDR",
+	"PGPORT",
+	"PGUSER",
+	"PGPASSWORD",
+	"PGDATABASE",
+	"PGOPTIONS",
+	"PGSSLMODE",
+	"PGSSLNEGOTIATION",
+	"PGAPPNAME",
+	"PGCLIENTENCODING",
+	"PGCLIENT_ENCODING",
+	"PGCONNECT_TIMEOUT",
+	"PGBINARY",
+	"PGREPLICATION",
+];
+
+// O pg não tem como ignorar o ambiente: um valor ausente na URL (senha, porta,
+// options...) é completado por estas variáveis, e PGOPTIONS ainda acrescenta
+// parâmetros à sessão. Limpar o ambiente seria mutar o processo; por isso a conexão
+// é recusada, e a URL validada fica como única fonte. A mensagem cita só os nomes.
+export function assertNoDriverEnvironment(
+	environment: NodeJS.ProcessEnv = process.env,
+): void {
+	const present = DRIVER_ENVIRONMENT_VARIABLES.filter(
+		(name) => environment[name] !== undefined,
+	);
+	if (present.length > 0) {
+		throw new ProjectError(
+			`variáveis de ambiente do driver definidas (${present.join(", ")}). Remova-as: a conexão vem só da DATABASE_URL.`,
+		);
+	}
+}
+
 export function createDatabase(connectionString: string) {
+	assertNoDriverEnvironment();
 	// O pool reaproveita conexões. Quem o cria precisa chamar close() para o processo terminar.
 	const pool = new Pool({ connectionString });
 	// Uma conexão parada pode cair (ex.: banco reiniciado). Sem este listener, o Node
