@@ -1,0 +1,18 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"rootDir": "src",
+		"outDir": "dist",
+		"tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
+		"types": ["node"],
+		// O NestJS lê os decorators e o tipo dos parâmetros em tempo de execução
+		// para montar a injeção de dependências.
+		"experimentalDecorators": true,
+		"emitDecoratorMetadata": true,
+		// Os .d.ts do NestJS e do Fastify citam pacotes opcionais que não instalamos.
+		"skipLibCheck": true
+	},
+	"include": ["src/**/*.ts"],
+	"references": [{ "path": "../../packages/observability" }]
+}

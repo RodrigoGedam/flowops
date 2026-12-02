@@ -3,6 +3,7 @@
 	"references": [
 		{ "path": "./packages/database" },
 		{ "path": "./packages/observability" },
+		{ "path": "./apps/api" },
 		{ "path": "./packages/toolchain-canary" }
 	]
 }
