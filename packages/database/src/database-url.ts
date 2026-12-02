@@ -82,14 +82,21 @@ export function parseDatabaseUrl(value: string | undefined): string {
 	// Um host que começa com "/" vira caminho de socket no driver.
 	let host: string;
 	try {
-		host = decodeURIComponent(url.hostname);
+		host = finalHost(url);
 	} catch {
 		throw invalid("o host está mal codificado.");
 	}
 	const readLiterally =
 		DRIVER_REENCODES.test(value) && url.hostname.includes("%");
-	if (host.startsWith("/") || host.includes("%") || readLiterally) {
+	if (/[/\\%[\]]/.test(host) || readLiterally) {
 		throw invalid("o host não pode começar com / nem conter %.");
+	}
+	if (!url.username) {
+		throw invalid("falta o usuário.");
+	}
+	// Porta omitida vale 5432; uma porta escrita precisa existir.
+	if (url.port !== "" && Number(url.port) < 1) {
+		throw invalid("a porta deve estar entre 1 e 65535.");
 	}
 	// O driver recodifica a URL inteira quando há um "%" que não forma "%HH" e,
 	// nessa recodificação, o sslmode escrito com letras codificadas (%73slmode)
@@ -131,18 +138,28 @@ export function parseDatabaseUrl(value: string | undefined): string {
 export type DatabaseConfig = {
 	host: string;
 	port: number;
-	user?: string;
+	user: string;
 	password: string | (() => string);
 	database: string;
 	application_name?: string;
 	ssl: false | { rejectUnauthorized: true; servername?: string };
 };
 
+// O host que o driver recebe. Os colchetes só são tirados de um literal IPv6
+// válido; qualquer outro valor é decodificado e depois conferido, e um host que
+// decodifica para "[/x]" não vira caminho de socket.
+function finalHost(url: URL): string {
+	const literal = /^\[([^\]]+)\]$/.exec(url.hostname)?.[1];
+	return literal !== undefined && isIP(literal) === 6
+		? literal
+		: decodeURIComponent(url.hostname);
+}
+
 // Monta a configuração do pool a partir da URL conferida.
 export function parseDatabaseConfig(value: string | undefined): DatabaseConfig {
 	const url = new URL(parseDatabaseUrl(value));
 	// Colchetes só existem na URL; o driver quer o endereço IPv6 puro.
-	const host = decodeURIComponent(url.hostname).replace(/^\[(.+)\]$/, "$1");
+	const host = finalHost(url);
 	const sslMode = url.searchParams.get("sslmode");
 	const applicationName = url.searchParams.get("application_name");
 	const user = decodeURIComponent(url.username);
@@ -153,7 +170,7 @@ export function parseDatabaseConfig(value: string | undefined): DatabaseConfig {
 	return {
 		host,
 		port: url.port ? Number(url.port) : 5432,
-		...(user ? { user } : {}),
+		user,
 		password,
 		// pathname começa com "/"; o nome pode ter %HH.
 		database: decodeURIComponent(url.pathname.slice(1)),

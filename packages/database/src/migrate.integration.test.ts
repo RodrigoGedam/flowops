@@ -57,6 +57,27 @@ const realCount = (
 
 const folders: string[] = [];
 
+// Cria um link simbólico (ou junção, para pastas, que o Windows permite sem
+// privilégio). Um arquivo exige privilégio no Windows (EPERM): nesse caso o teste
+// é pulado ali, com o motivo registrado, e roda no CI (Linux).
+function linkOrSkip(
+	target: string,
+	path: string,
+	skip: (reason: string) => void,
+	type: "file" | "junction" = "file",
+): void {
+	try {
+		symlinkSync(target, path, type);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EPERM") {
+			throw error;
+		}
+		skip(
+			"link simbólico de arquivo sem privilégio no Windows; roda no CI (Linux)",
+		);
+	}
+}
+
 // Copia as migrations reais e acrescenta as fictícias ao journal, na ordem dada.
 function migrationsCopy(extras: Extra[] = []): string {
 	const folder = mkdtempSync(join(tmpdir(), "flowops-migrations-"));
@@ -377,23 +398,7 @@ describe("applyMigrations", () => {
 			}
 		});
 
-		// FLOW-15A-06: criar link simbólico no Windows exige privilégio (EPERM); nesse
-		// caso o teste é pulado ali e roda no CI (Linux).
-		function linkOrSkip(
-			target: string,
-			path: string,
-			skip: (reason: string) => void,
-		): void {
-			try {
-				symlinkSync(target, path);
-			} catch (error) {
-				if ((error as NodeJS.ErrnoException).code !== "EPERM") {
-					throw error;
-				}
-				skip("symlink sem privilégio no Windows; roda no CI (Linux)");
-			}
-		}
-
+		// FLOW-15A-06: os testes de link usam linkOrSkip (no início do arquivo).
 		it("rejects a SQL file that is a link to outside the folder", async (context) => {
 			const database = await emptyDatabase("tag_link");
 			const outside = join(
@@ -429,6 +434,27 @@ describe("applyMigrations", () => {
 			).rejects.toThrow(
 				"o journal das migrations não é um arquivo comum",
 			);
+		});
+
+		// FLOW-15A-09: só o journal era conferido; com meta/ apontando para fora, o
+		// journal de fora passava e o Drizzle o relia depois da validação.
+		it("rejects a meta folder that links outside before touching the database", async (context) => {
+			const database = await emptyDatabase("meta_link");
+			const folder = migrationsCopy([newer]);
+			const outside = mkdtempSync(join(tmpdir(), "flowops-meta-"));
+			folders.push(outside);
+			cpSync(join(folder, "meta"), outside, { recursive: true });
+			rmSync(join(folder, "meta"), { recursive: true });
+			linkOrSkip(outside, join(folder, "meta"), context.skip, "junction");
+
+			await expect(
+				applyMigrations(database.pool, folder),
+			).rejects.toThrow("link simbólico");
+			expect(await exists(database, "drizzle.__drizzle_migrations")).toBe(
+				false,
+			);
+			expect(await exists(database, "database_canary")).toBe(false);
+			expect(await lockIsFree(database)).toBe(true);
 		});
 
 		it("keeps the tag text out of the message", async () => {
@@ -596,6 +622,36 @@ describe("applyMigrations", () => {
 			expect((await history(database)).at(-1)?.created_at).toBe(
 				String(validated),
 			);
+		},
+	);
+
+	// FLOW-15A-12: um link com o mesmo conteúdo escapava da comparação, que lia o
+	// destino. Agora o link é uma divergência.
+	it(
+		"reports a file replaced by a link while the migration runs",
+		lockTest,
+		async (context) => {
+			const database = await emptyDatabase("link_during_apply");
+			const folder = migrationsCopy([
+				{
+					...newer,
+					sql: `SELECT pg_advisory_xact_lock(${PAUSE_KEY});
+`,
+				},
+			]);
+			let outcome: Promise<string> | undefined;
+
+			await holdingAdvisoryLock(database, PAUSE_KEY, async (holder) => {
+				outcome = outcomeOf(applyMigrations(database.pool, folder));
+				await waitUntilBlocked(holder, "advisory");
+				const file = join(folder, firstFile);
+				const twin = join(folder, "twin.txt");
+				writeFileSync(twin, readFileSync(file));
+				rmSync(file);
+				linkOrSkip(twin, file, context.skip);
+			});
+
+			expect(await outcome).toContain(changedDuringRun);
 		},
 	);
 

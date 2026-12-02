@@ -28,7 +28,7 @@ const local = `postgres://flowops:${marker}@127.0.0.1:5432/flowops`;
 describe("parseDatabaseUrl", () => {
 	it.each([
 		local,
-		"postgresql://localhost/flowops",
+		"postgresql://flowops@localhost/flowops",
 		`postgres://flowops:${marker}@127.0.0.1/flowops`,
 		`${local}?sslmode=disable`,
 		`${local}?application_name=flowops-migrate`,
@@ -95,6 +95,29 @@ describe("parseDatabaseUrl", () => {
 		["a leading control character", `\u0001${local}`, outerBlank],
 		["a leading non-breaking space", ` ${local}`, outerBlank],
 		["text that is not a URL", marker, "não é uma URL"],
+		// FLOW-15A-13: sem usuário o driver usaria o do sistema.
+		[
+			"a URL without user",
+			`postgres://127.0.0.1/${marker}`,
+			"falta o usuário",
+		],
+		// FLOW-15A-10: a porta 5432 vale só para a porta omitida.
+		[
+			"port 0",
+			`postgres://flowops:${marker}@127.0.0.1:0/flowops`,
+			"a porta deve estar entre 1 e 65535",
+		],
+		[
+			"a port above 65535",
+			`postgres://flowops:${marker}@127.0.0.1:65536/flowops`,
+			"não é uma URL",
+		],
+		// FLOW-15A-11: o host entre colchetes que decodifica para um caminho.
+		[
+			"an encoded bracketed host that decodes to a path",
+			`postgres://flowops:${marker}@%5B%2Fvar%2Frun%5D/flowops`,
+			badHost,
+		],
 		// FLOW-15A-01: com "%" malformado o driver recodifica a URL e perde o sslmode.
 		[
 			"an encoded sslmode key with a malformed percent elsewhere",
@@ -305,5 +328,36 @@ describe("parseDatabaseConfig", () => {
 		expect(() => parseDatabaseConfig(`${local}?sslmode=no-verify`)).toThrow(
 			"sslmode deve ser",
 		);
+	});
+});
+
+describe("parseDatabaseConfig host and port", () => {
+	it("refuses an encoded bracketed host before it can become a socket path", () => {
+		expect(() =>
+			parseDatabaseConfig(
+				`postgres://flowops:${marker}@%5B%2Fvar%2Frun%5D/flowops`,
+			),
+		).toThrow(badHost);
+	});
+
+	it("takes the brackets off only a valid IPv6 literal", () => {
+		const config = parseDatabaseConfig(
+			`postgres://flowops@[::1]:6543/flowops`,
+		);
+
+		expect(config).toMatchObject({ host: "::1", port: 6543 });
+	});
+
+	it("uses 5432 only when the port is omitted", () => {
+		expect(
+			parseDatabaseConfig("postgres://flowops@127.0.0.1/flowops").port,
+		).toBe(5432);
+		expect(
+			parseDatabaseConfig("postgres://flowops@127.0.0.1:/flowops").port,
+		).toBe(5432);
+		expect(
+			parseDatabaseConfig("postgres://flowops@127.0.0.1:65535/flowops")
+				.port,
+		).toBe(65535);
 	});
 });

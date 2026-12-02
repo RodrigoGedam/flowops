@@ -164,7 +164,31 @@ async function assertAppliedMatches(
 	}
 }
 
+// Um link simbólico (ou junção do Windows), em qualquer nível, levaria a leitura
+// para fora da pasta validada: o journal, um SQL ou a pasta meta/ poderiam ser de
+// outro lugar e mudar depois da validação. Por isso nenhum é aceito, nem na
+// origem nem na cópia. A mensagem não cita nomes.
+async function assertNoLinks(folder: string): Promise<void> {
+	const root = await lstat(folder).catch(() => undefined);
+	const entries = await readdir(folder, {
+		recursive: true,
+		withFileTypes: true,
+	}).catch(() => undefined);
+	// Dirent vem de lstat: um link aparece como link, e o destino não é seguido.
+	if (
+		!root ||
+		root.isSymbolicLink() ||
+		!entries ||
+		entries.some((entry) => entry.isSymbolicLink())
+	) {
+		throw new ProjectError(
+			"a pasta de migrations não pode ser, nem conter, um link simbólico.",
+		);
+	}
+}
+
 // Nome e conteúdo de cada arquivo da pasta, num texto que dá para comparar.
+// Um link entra como "link" e o destino dele não é lido: link é divergência.
 async function fingerprint(folder: string): Promise<string> {
 	const entries = await readdir(folder, {
 		recursive: true,
@@ -172,10 +196,16 @@ async function fingerprint(folder: string): Promise<string> {
 	});
 	const files = entries
 		.filter((entry) => !entry.isDirectory())
-		.map((entry) => relative(folder, join(entry.parentPath, entry.name)))
-		.sort();
+		.map((entry) => ({
+			file: relative(folder, join(entry.parentPath, entry.name)),
+			link: entry.isSymbolicLink(),
+		}))
+		.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 	const hashes = await Promise.all(
-		files.map(async (file) => {
+		files.map(async ({ file, link }) => {
+			if (link) {
+				return [file, "link"];
+			}
 			const content = await readFile(join(folder, file));
 			return [file, createHash("sha256").update(content).digest("hex")];
 		}),
@@ -206,7 +236,10 @@ async function withPrivateCopy(
 ): Promise<void> {
 	const copy = await mkdtemp(join(tmpdir(), "flowops-applied-"));
 	try {
+		// Antes da cópia, para não copiar o que aponta para fora; e de novo na cópia.
+		await assertNoLinks(folder);
 		await cp(folder, copy, { recursive: true, dereference: false });
+		await assertNoLinks(copy);
 		await work(copy);
 	} finally {
 		try {
