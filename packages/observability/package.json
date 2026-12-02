@@ -1,0 +1,17 @@
+{
+	"name": "@flowops/observability",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"dependencies": {
+		"pino": "10.4.0"
+	},
+	"devDependencies": {
+		"@types/node": "24.19.4"
+	}
+}

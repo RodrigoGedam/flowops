@@ -1,0 +1,12 @@
+{
+	"name": "@flowops/worker",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@flowops/observability": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@types/node": "24.19.4"
+	}
+}

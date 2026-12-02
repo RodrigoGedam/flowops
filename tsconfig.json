@@ -2,6 +2,7 @@
 	"files": [],
 	"references": [
 		{ "path": "./packages/database" },
+		{ "path": "./packages/observability" },
 		{ "path": "./packages/toolchain-canary" }
 	]
 }

@@ -1,0 +1,20 @@
+{
+	"name": "@flowops/api",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@flowops/observability": "workspace:*",
+		"@nestjs/common": "12.6.3",
+		"@nestjs/core": "12.6.3",
+		"@nestjs/platform-fastify": "12.6.3",
+		"nestjs-pino": "5.3.2",
+		"pino-http": "11.0.0",
+		"reflect-metadata": "0.2.2",
+		"rxjs": "7.8.2",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@nestjs/testing": "12.6.3",
+		"@types/node": "24.19.4"
+	}
+}
