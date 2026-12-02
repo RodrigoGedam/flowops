@@ -558,3 +558,37 @@
 - O Rodrigo aprovou a 1.4 em 02/12/2026. A `main` avançou por fast-forward até `c358243`. Antes do push da `main`, `history` e `index` saíram com 0. O PR #3 ficou como merged, a branch remota foi apagada e o worktree foi removido. A branch remota `etapa/1.3-ci-inicial` também foi apagada, por autorização do Rodrigo: daqui em diante, a branch remota de cada subetapa é apagada depois da integração.
 - O push da `main` coincidiu com uma indisponibilidade do GitHub Actions, e o CI de push de `c358243` não foi criado. O commit seguinte na `main` dispara o CI.
 - Estado: concluído e validado.
+
+## 1.5a — Endurecimento do pacote de banco
+
+- Data: 02/12/2026.
+- Fase / ID da tarefa: etapa 1, subetapa 1.5a (backlog FLOW-14-B01 a B05 da 1.4).
+- Branch e commit: `etapa/1.5a-endurecimento-do-banco`, base `5acb7b3`. Código e testes em `ae8ae72`. O commit de documentação é o que introduz este registro.
+- Objetivo e critérios de aceitação: fechar B01 a B05 no `packages/database`, conforme a [ordem 1.5a](work-orders/1.5a.md).
+- Alterações realizadas:
+    - B01: `createDatabase` (e o CLI) recusa a conexão se houver variável `PG*` que o `pg` 8.23.1 lê, citando só os nomes. Decisão do tech lead depois de eu confirmar que o `pg` não tem como ignorar o ambiente.
+    - B02: `sslmode` só aceita `disable`, `prefer`, `require` e `verify-full`, uma vez; host não local exige `verify-full`.
+    - B03: espaço literal (e caractere de controle) em qualquer parte da URL é recusado.
+    - B04: só SQLSTATE de uma lista fixa saem no diagnóstico.
+    - B05: cada `tag` do journal da cópia validada é conferida (nome simples e arquivo comum) antes do Drizzle ler.
+- Arquivos relevantes: `packages/database/src/` (`client.ts`, `database-url.ts`, `errors.ts`, `migrate.ts` e os testes), `packages/database/README.md` e a seção 1.5a da [nota técnica](technical/1.4-banco-e-migrations.md).
+- Decisões e ADRs: sem ADR e sem dependência nova. A decisão do B01 está na nota técnica.
+- Documento técnico (docs/technical/): seção "1.5a" da nota [1.4 — Banco local e migrations](technical/1.4-banco-e-migrations.md), conforme a ordem.
+- Worker e revisor (modelo/esforço pedido e observado): worker pedido Claude Sonnet 5.5 medium; observado `claude-sonnet-5-5`, com `CLAUDE_EFFORT=medium`. Inspetor previsto: Codex, ainda não executado.
+- Desvios da ordem:
+    - B01: a ordem pedia config explícita do `pg`; o `pg` não permite ignorar o ambiente, perguntei e o tech lead decidiu recusar (falhar fechado).
+    - A lista de variáveis traz `PGHOSTADDR` e `PGCLIENTENCODING`, pedidas pelo tech lead mas não lidas pelo `pg` 8.23.1, e `PGCLIENT_ENCODING`, que ele lê.
+    - B03 também recusa tab e quebra de linha no meio da URL, que o `URL` do Node descarta.
+    - Um teste existente passou a usar `sslmode=verify-full` no host fictício remoto e `application_name=a%!` no lugar de `a b`, por causa das novas regras.
+- Comandos de validação e resultados reais:
+    - Antes de cada commit, `index`, `identity` e `message` saíram com 0; depois, `history` saiu com 0. A mensagem começa sem BOM (`66 69 78`).
+    - Clone limpo de `ae8ae72` (código idêntico ao do HEAD; só a documentação difere), todos com 0: `install`, `index`, `format:check`, `lint`, `typecheck`, `test` (94 testes), `build`, `db:check`, autoteste da higiene e `history`.
+    - Mesmo clone, projeto `flowops-proof-1-5a`: `up -d --wait`, `db:migrate` duas vezes, `test:integration` (33 testes) e `down -v`, todos com 0; nenhum contêiner restante do projeto.
+    - Erros propositais, desfeitos sem commit, cada um com saída 1: B01 sem a chamada de `assertNoDriverEnvironment` (`test`, 5 falhas); B02 sem a conferência de `sslmode` e do host (`test`, 9); B03 sem a recusa de espaço (`test`, 4); B04 com o formato no lugar da lista (`test`, 2); B05 sem `assertJournalTagsInside` (`test:integration`, 11).
+    - Não executados: `gh pr checks` e `pnpm audit`. Nada de push, remote, PR ou merge.
+- Último commit verde antes deste registro: `ae8ae72`.
+- Pendências, riscos e limitações:
+    - Quem tem `PG*` no shell precisa removê-las para o `db:migrate` e `startTestDatabase`.
+    - R2-04 e R2-05 seguem para a 2.3a.
+- Próxima ação recomendada: inspeção do Codex com escopo fechado nos 5 itens; depois, push, PR e integração, se o Rodrigo autorizar.
+- Estado: em andamento.

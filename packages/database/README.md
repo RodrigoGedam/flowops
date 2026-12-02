@@ -20,10 +20,12 @@ pnpm db:migrate
 
 - host, porta, usuário e senha vão antes do nome do banco, em `postgres://usuario:senha@host:porta/banco`;
 - na query, **só** `sslmode` e `application_name` são aceitos;
-- sem espaços nas pontas; no meio, escreva `%20`;
-- sem socket Unix.
+- `sslmode` aceita apenas `disable`, `prefer`, `require` e `verify-full`. Para um host que não seja `localhost`, `127.0.0.1` nem `::1`, ele é obrigatório e precisa ser `verify-full`;
+- sem espaço literal em nenhuma parte (nem nas pontas): escreva `%20`;
+- sem socket Unix;
+- sem variáveis `PG*` no ambiente (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGOPTIONS`, `PGSSLMODE`, `PGAPPNAME` e as demais que o driver lê): o `pg` as usaria para completar ou alterar a conexão, então o `db:migrate` e o `createDatabase` recusam a conexão e citam só os nomes. Remova a variável ou escreva o valor na URL. A lista está em `src/client.ts`.
 
-Numa falha, o comando mostra a etapa e, se houver, o código (SQLSTATE do servidor ou um erro de rede conhecido; o restante aparece como `desconhecido`), sem o texto do driver nem do servidor. Para um erro de SQL, veja `docker compose logs postgres`.
+Numa falha, o comando mostra a etapa e, se houver, o código (um SQLSTATE de uma lista fixa em `src/errors.ts` ou um erro de rede conhecido; o restante aparece como `desconhecido`), sem o texto do driver nem do servidor. Para um erro de SQL, veja `docker compose logs postgres`.
 
 A senha em `docker-compose.yml` e em `.env.example` é fictícia e vale só para o banco local e o do CI. A porta é publicada só em `127.0.0.1`.
 
@@ -53,6 +55,7 @@ Não use `drizzle-kit push`: ele altera o banco sem deixar migration. Não edite
 
 Antes de aplicar, o `db:migrate` exige que o que está no banco seja o começo do journal.
 
+- **Tag do journal inválida:** cada `tag` de `meta/_journal.json` precisa ser um nome simples (letras, números, `_`, `-` e `.`, sem `/`, `\`, `..` nem caminho) e ter um arquivo `<tag>.sql` comum na pasta. Não edite o journal à mão; gere as migrations com o `drizzle-kit`.
 - **Hash diferente:** restaure o arquivo da migration aplicada e faça a mudança numa migration nova.
 - **Journal fora de ordem ou data diferente:** uma migration mais antiga entrou depois (por exemplo, vinda de outra branch). Apague a que ainda não foi aplicada e gere de novo.
 - **Arquivos mudaram durante a execução:** o banco recebeu no máximo a versão validada, que pode não ser mais a dos arquivos. Compare os dois antes de rodar de novo; num banco local descartável, recrie.
