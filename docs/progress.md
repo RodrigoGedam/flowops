@@ -659,8 +659,14 @@
     - O `git grep toolchain-canary` ainda acha as ordens de trabalho 1.2, 1.4 e 1.5b e este handoff, que são históricos e fora dos arquivos da ordem.
     - O `@nestjs/testing` está instalado, como a ordem prevê, mas os testes atuais usam o `createApp` direto.
     - O teste de `SIGTERM` real fica pulado no Windows e só roda no CI Linux.
-- Comandos de validação e resultados reais: ver o registro de execução abaixo, preenchido depois da prova do HEAD final num clone limpo.
-- Último commit verde antes deste registro: `0ebd08f`.
+- Comandos de validação e resultados reais:
+    - Antes de cada commit, `index`, `identity` e `message` saíram com 0; depois, `history` saiu com 0. Nenhuma mensagem tem BOM (começam por `66 65 61`, `63 68 6f` e `64 6f 63` nos três tipos de assunto).
+    - Clone limpo de `2976524` (o commit de documentação; o código é o de `0ebd08f`), todos com 0: `install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (141 passados e 2 pulados: os de SIGTERM real, só no Linux), `build`, `db:check` e o autoteste da higiene.
+    - Mesmo clone, projeto `flowops-proof-1-5b`: `up -d --wait`, `db:migrate` e `test:integration` (34 passados e 3 pulados) com 0; `down -v` com 0, sem contêiner nem volume restante do projeto.
+    - API e worker compilados, iniciados como o `dev:*` faz (`node --env-file-if-exists=.env`), com encerramento por mensagem IPC (o SIGTERM real não existe no Windows): a API respondeu `GET /health` com 200 e `{"status":"ok"}` e saiu com 0; o worker saiu com 0. O `pnpm dev:api` e o `pnpm dev:worker` também subiram pelo script (health 200 e `worker ready`), e os processos foram encerrados à força depois.
+    - Erros propositais, desfeitos sem commit, cada um com a prova reprovando: laço do worker com `unref()` (teste "stays alive"), 500 com a mensagem interna no `detail` (teste do 500) e caminho do log com a query string (teste do log).
+    - Não executados: `gh pr checks` e `pnpm audit`; o SIGTERM real (só o CI Linux o prova). Nada de push, remote, PR ou merge.
+- Último commit verde: `2976524` (documentação sobre o código de `0ebd08f`).
 - Pendências, riscos e limitações: o log registra o caminho, não o padrão da rota; a prontidão com banco, o `bodyLimit` e o leitor JSON próprio ficam para a 2.6a; o `SIGTERM` real depende do CI Linux.
-- Próxima ação recomendada: prova no clone limpo, inspeção do Codex, e depois push e PR com a autorização do Rodrigo.
+- Próxima ação recomendada: inspeção do Codex (escopo da ordem 1.5b) e, depois, push e PR com a autorização do Rodrigo; o CI Linux prova o SIGTERM real.
 - Estado: em andamento.
