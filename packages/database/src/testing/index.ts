@@ -1,5 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { createDatabase, type DatabaseConnection } from "../client.js";
+import {
+	assertNoDriverEnvironment,
+	createDatabase,
+	type DatabaseConnection,
+} from "../client.js";
 import { applyMigrations } from "../migrate.js";
 import { closeWithin } from "./close-within.js";
 import {
@@ -15,6 +19,9 @@ export type TestDatabase = Pick<DatabaseConnection, "db" | "pool"> & {
 };
 
 export async function startTestDatabase(): Promise<TestDatabase> {
+	// Antes de subir o contêiner: se o ambiente tem PG*, o pool recusaria depois
+	// e o contêiner já teria sido criado à toa.
+	assertNoDriverEnvironment();
 	// Contêiner descartável: o teste parte de um banco vazio e o apaga no fim.
 	// Nada gravado vaza para outro arquivo de teste nem para o banco de desenvolvimento.
 	const container = await new LoopbackPostgreSqlContainer(POSTGRES_IMAGE)
@@ -25,7 +32,14 @@ export async function startTestDatabase(): Promise<TestDatabase> {
 	const url = new URL(container.getConnectionUri());
 	url.hostname = LOOPBACK_HOST;
 	const connectionString = url.toString();
-	const database = createDatabase(connectionString);
+	// Qualquer falha daqui até o fim da preparação remove o contêiner.
+	let database: DatabaseConnection;
+	try {
+		database = createDatabase(connectionString);
+	} catch (error) {
+		await container.stop();
+		throw error;
+	}
 	const stop = async () => {
 		// As conexões fecham antes: derrubar o servidor com elas abertas gera erros.
 		// O contêiner para mesmo que o pool falhe ou não encerre no prazo.

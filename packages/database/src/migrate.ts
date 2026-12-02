@@ -64,6 +64,16 @@ const SIMPLE_TAG = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
 // arquivo de fora da cópia validada. Aqui cada tag é conferida antes dele.
 // As mensagens citam só a posição, nunca o texto da tag.
 async function assertJournalTagsInside(copy: string): Promise<void> {
+	// A cópia não segue links (cp com dereference: false), e um link, no journal
+	// ou num SQL, levaria a leitura para fora da pasta validada.
+	const journalFile = await lstat(join(copy, "meta", "_journal.json")).catch(
+		() => undefined,
+	);
+	if (!journalFile?.isFile()) {
+		throw new ProjectError(
+			"o journal das migrations não é um arquivo comum.",
+		);
+	}
 	let journal: unknown;
 	try {
 		journal = JSON.parse(
@@ -196,7 +206,7 @@ async function withPrivateCopy(
 ): Promise<void> {
 	const copy = await mkdtemp(join(tmpdir(), "flowops-applied-"));
 	try {
-		await cp(folder, copy, { recursive: true, dereference: true });
+		await cp(folder, copy, { recursive: true, dereference: false });
 		await work(copy);
 	} finally {
 		try {

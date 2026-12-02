@@ -5,6 +5,8 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -218,7 +220,12 @@ describe("applyMigrations", () => {
 	// Verdadeiro se outra sessão consegue a trava agora, ou seja, ninguém a segura.
 	// A conexão é nova: quem já tem a trava conseguiria pegá-la de novo.
 	async function lockIsFree({ pool }: DatabaseConnection) {
-		const probe = createDatabase(String(pool.options.connectionString));
+		// O pool não guarda a URL; a sondagem remonta a mesma conexão.
+		const { host, port, user, password, database } =
+			pool.options as unknown as Record<string, string>;
+		const probe = createDatabase(
+			`postgres://${String(user)}:${String(password)}@${String(host)}:${String(port)}/${String(database)}`,
+		);
 		try {
 			const result = await probe.pool.query<{ free: boolean }>(
 				"select pg_try_advisory_lock($1) as free",
@@ -368,6 +375,60 @@ describe("applyMigrations", () => {
 					applyMigrations(database.pool, folder),
 				).rejects.toThrow("não é um arquivo comum");
 			}
+		});
+
+		// FLOW-15A-06: criar link simbólico no Windows exige privilégio (EPERM); nesse
+		// caso o teste é pulado ali e roda no CI (Linux).
+		function linkOrSkip(
+			target: string,
+			path: string,
+			skip: (reason: string) => void,
+		): void {
+			try {
+				symlinkSync(target, path);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "EPERM") {
+					throw error;
+				}
+				skip("symlink sem privilégio no Windows; roda no CI (Linux)");
+			}
+		}
+
+		it("rejects a SQL file that is a link to outside the folder", async (context) => {
+			const database = await emptyDatabase("tag_link");
+			const outside = join(
+				tmpdir(),
+				`flowops-link-${String(Date.now())}.sql`,
+			);
+			folders.push(outside);
+			writeFileSync(outside, 'CREATE TABLE "t_linked" ("id" integer);\n');
+			const folder = withTag("9006_link");
+			linkOrSkip(outside, join(folder, "9006_link.sql"), context.skip);
+
+			await expect(
+				applyMigrations(database.pool, folder),
+			).rejects.toThrow("não é um arquivo comum");
+			expect(await exists(database, "t_linked")).toBe(false);
+		});
+
+		it("rejects a journal that is a link", async (context) => {
+			const database = await emptyDatabase("journal_link");
+			const folder = migrationsCopy([newer]);
+			const real = join(folder, "meta", "_journal.json");
+			const moved = join(
+				tmpdir(),
+				`flowops-journal-${String(Date.now())}.json`,
+			);
+			folders.push(moved);
+			writeFileSync(moved, readFileSync(real));
+			rmSync(real);
+			linkOrSkip(moved, real, context.skip);
+
+			await expect(
+				applyMigrations(database.pool, folder),
+			).rejects.toThrow(
+				"o journal das migrations não é um arquivo comum",
+			);
 		});
 
 		it("keeps the tag text out of the message", async () => {

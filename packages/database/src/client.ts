@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { parseDatabaseConfig } from "./database-url.js";
 import { ProjectError, safeErrorCode } from "./errors.js";
 
 // Só o código do erro: a mensagem e o objeto podem trazer dados da conexão (o pg
@@ -12,7 +13,8 @@ export function reportConnectionError(error: Error): void {
 // Variáveis de ambiente que o driver lê quando a configuração não traz o valor.
 // Fonte: pg 8.23.1, lib/connection-parameters.js (função val(), que usa "PG" mais o
 // nome do campo em maiúsculas, e PGAPPNAME, PGSSLNEGOTIATION e PGCONNECT_TIMEOUT)
-// e readSSLConfigFromEnvironment (PGSSLMODE). PGHOSTADDR e PGCLIENTENCODING são da
+// e readSSLConfigFromEnvironment (PGSSLMODE); o pgpass 1.0.5, usado pelo driver,
+// lê PGPASSFILE e PGPASS_NO_DEESCAPE. PGHOSTADDR e PGCLIENTENCODING são da
 // libpq e o pg 8.23.1 não as lê; ficam na lista por cautela. Ao atualizar o pg,
 // confira de novo.
 export const DRIVER_ENVIRONMENT_VARIABLES: readonly string[] = [
@@ -31,6 +33,9 @@ export const DRIVER_ENVIRONMENT_VARIABLES: readonly string[] = [
 	"PGCONNECT_TIMEOUT",
 	"PGBINARY",
 	"PGREPLICATION",
+	// Lidas pelo módulo pgpass, que o driver consulta quando não há senha.
+	"PGPASSFILE",
+	"PGPASS_NO_DEESCAPE",
 ];
 
 // O pg não tem como ignorar o ambiente: um valor ausente na URL (senha, porta,
@@ -53,7 +58,8 @@ export function assertNoDriverEnvironment(
 export function createDatabase(connectionString: string) {
 	assertNoDriverEnvironment();
 	// O pool reaproveita conexões. Quem o cria precisa chamar close() para o processo terminar.
-	const pool = new Pool({ connectionString });
+	// Confere a URL e a converte em campos; o pool nunca recebe o texto da URL.
+	const pool = new Pool(parseDatabaseConfig(connectionString));
 	// Uma conexão parada pode cair (ex.: banco reiniciado). Sem este listener, o Node
 	// trata o evento "error" como exceção e derruba o processo. O pool descarta a
 	// conexão quebrada e abre outra na próxima consulta.

@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { ProjectError } from "./errors.js";
 
 // Os demais parâmetros ficam de fora porque vários (host, port, user, password)
@@ -39,7 +40,7 @@ function invalid(reason: string): ProjectError {
 
 // Confere a DATABASE_URL antes de conectar. Sem isso, o driver completa o que falta
 // com padrões (outro host ou outro banco) em vez de avisar.
-// Devolve o próprio texto conferido, que é o que o driver deve receber.
+// Devolve o próprio texto conferido. O driver não o recebe: parseDatabaseConfig monta os campos.
 // Nenhuma mensagem repete o valor, que carrega a senha.
 export function parseDatabaseUrl(value: string | undefined): string {
 	if (!value) {
@@ -48,7 +49,9 @@ export function parseDatabaseUrl(value: string | undefined): string {
 		);
 	}
 	if (isBlank(value.charAt(0)) || isBlank(value.charAt(value.length - 1))) {
-		throw invalid("há espaço em branco no início ou no fim.");
+		throw invalid(
+			"há espaço em branco no início ou no fim. Remova o espaço acidental; para um espaço intencional, escreva %20.",
+		);
 	}
 	// O URL do Node codifica o espaço (e descarta tab e quebra de linha), mas o
 	// driver o lê de outro jeito e recodifica a URL inteira: a senha com "%2F"
@@ -88,6 +91,20 @@ export function parseDatabaseUrl(value: string | undefined): string {
 	if (host.startsWith("/") || host.includes("%") || readLiterally) {
 		throw invalid("o host não pode começar com / nem conter %.");
 	}
+	// O driver recodifica a URL inteira quando há um "%" que não forma "%HH" e,
+	// nessa recodificação, o sslmode escrito com letras codificadas (%73slmode)
+	// se perde: a conexão abriria sem TLS. Como a conexão é montada a partir dos
+	// campos conferidos, isto é uma defesa a mais, e o texto fica sem ambiguidade.
+	if (/%(?![0-9a-f]{2})/i.test(value)) {
+		throw invalid("todo % precisa formar um escape válido, como %20.");
+	}
+	const queryNames = url.search
+		.slice(1)
+		.split("&")
+		.map((pair) => pair.split("=")[0] ?? "");
+	if (queryNames.some((name) => name.includes("%"))) {
+		throw invalid("os nomes dos parâmetros não podem ser codificados.");
+	}
 	const sslModes = url.searchParams.getAll("sslmode");
 	if (sslModes.length > 1) {
 		throw invalid("sslmode aparece mais de uma vez.");
@@ -107,4 +124,51 @@ export function parseDatabaseUrl(value: string | undefined): string {
 		throw invalid("falta o nome do banco.");
 	}
 	return value;
+}
+
+// Campos que o driver recebe. Sem "connectionString": o driver reinterpreta o texto
+// (recodifica, completa com o ambiente), e aqui cada campo vem já conferido.
+export type DatabaseConfig = {
+	host: string;
+	port: number;
+	user?: string;
+	password: string | (() => string);
+	database: string;
+	application_name?: string;
+	ssl: false | { rejectUnauthorized: true; servername?: string };
+};
+
+// Monta a configuração do pool a partir da URL conferida.
+export function parseDatabaseConfig(value: string | undefined): DatabaseConfig {
+	const url = new URL(parseDatabaseUrl(value));
+	// Colchetes só existem na URL; o driver quer o endereço IPv6 puro.
+	const host = decodeURIComponent(url.hostname).replace(/^\[(.+)\]$/, "$1");
+	const sslMode = url.searchParams.get("sslmode");
+	const applicationName = url.searchParams.get("application_name");
+	const user = decodeURIComponent(url.username);
+	// Sem senha na URL, o driver consultaria o arquivo pgpass (PGPASSFILE, HOME ou
+	// APPDATA). Uma função que devolve "" o impede: com "" direto o driver ainda
+	// cairia no pgpass. A conexão só usa o que está na URL.
+	const password = url.password ? decodeURIComponent(url.password) : () => "";
+	return {
+		host,
+		port: url.port ? Number(url.port) : 5432,
+		...(user ? { user } : {}),
+		password,
+		// pathname começa com "/"; o nome pode ter %HH.
+		database: decodeURIComponent(url.pathname.slice(1)),
+		...(applicationName ? { application_name: applicationName } : {}),
+		// Explícito, para o ambiente (PGSSLMODE, NODE_TLS_REJECT_UNAUTHORIZED) não
+		// decidir. Todo modo diferente de disable verifica certificado e nome do
+		// servidor, inclusive prefer e require (só aceitos em host local): o driver
+		// não volta para texto puro nem aceita certificado inválido. Em um IP o
+		// nome de SNI é omitido, como o próprio driver faz.
+		ssl:
+			sslMode === null || sslMode === "disable"
+				? false
+				: {
+						rejectUnauthorized: true,
+						...(isIP(host) === 0 ? { servername: host } : {}),
+					},
+	};
 }

@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { parseDatabaseUrl } from "./database-url.js";
+import { parseDatabaseConfig, parseDatabaseUrl } from "./database-url.js";
 
 // Senha fictícia, usada para provar que as mensagens não repetem o valor.
 const marker = "fictitious-marker";
@@ -16,7 +16,10 @@ const parseAsDriver = createRequire(fromHere.resolve("pg"))(
 
 const onlyAllowed = "só os parâmetros sslmode e application_name";
 const badHost = "o host não pode começar com / nem conter %";
-const outerBlank = "há espaço em branco no início ou no fim";
+const outerBlank =
+	"há espaço em branco no início ou no fim. Remova o espaço acidental; para um espaço intencional, escreva %20.";
+const badEscape = "todo % precisa formar um escape válido";
+const encodedName = "os nomes dos parâmetros não podem ser codificados";
 const noSpace = "há espaço ou caractere de controle no meio";
 const badSsl = "sslmode deve ser disable, prefer, require ou verify-full";
 const needsVerify = "use sslmode=verify-full";
@@ -92,6 +95,27 @@ describe("parseDatabaseUrl", () => {
 		["a leading control character", `\u0001${local}`, outerBlank],
 		["a leading non-breaking space", ` ${local}`, outerBlank],
 		["text that is not a URL", marker, "não é uma URL"],
+		// FLOW-15A-01: com "%" malformado o driver recodifica a URL e perde o sslmode.
+		[
+			"an encoded sslmode key with a malformed percent elsewhere",
+			`postgres://flowops:${marker}@db.example.test/flowops?%73slmode=verify-full&application_name=100%!`,
+			badEscape,
+		],
+		[
+			"a malformed percent in the password",
+			`postgres://flowops:p%zz${marker}@127.0.0.1/flowops`,
+			badEscape,
+		],
+		[
+			"an encoded sslmode key",
+			`${local}?%73slmode=verify-full`,
+			encodedName,
+		],
+		[
+			"an encoded application_name key",
+			`${local}?application%5Fname=x`,
+			encodedName,
+		],
 		// FLOW-14-B03: o driver recodifica a URL com espaço e muda a senha.
 		[
 			"a literal space in the password",
@@ -214,5 +238,72 @@ describe("parseDatabaseUrl", () => {
 
 		expect(message).toContain(reason);
 		expect(message).not.toContain(marker);
+	});
+});
+
+describe("parseDatabaseConfig", () => {
+	it("builds the fields from a validated URL, without the URL text", () => {
+		const config = parseDatabaseConfig(
+			"postgres://flowops:p%40ss@db.example.test:6543/flowops?sslmode=verify-full&application_name=x%20y",
+		);
+
+		expect(config).toEqual({
+			host: "db.example.test",
+			port: 6543,
+			user: "flowops",
+			password: "p@ss",
+			database: "flowops",
+			application_name: "x y",
+			ssl: { rejectUnauthorized: true, servername: "db.example.test" },
+		});
+		expect(config).not.toHaveProperty("connectionString");
+	});
+
+	it("defaults the port and keeps a local URL without sslmode in plain text", () => {
+		const config = parseDatabaseConfig(local);
+
+		expect(config).toMatchObject({
+			host: "127.0.0.1",
+			port: 5432,
+			ssl: false,
+		});
+	});
+
+	it("uses the bare IPv6 address and no SNI name for an IP", () => {
+		const config = parseDatabaseConfig(
+			`postgres://flowops:${marker}@[::1]:5432/flowops?sslmode=require`,
+		);
+
+		expect(config).toMatchObject({
+			host: "::1",
+			ssl: { rejectUnauthorized: true },
+		});
+		expect(config.ssl).not.toHaveProperty("servername");
+	});
+
+	it("verifies the certificate for prefer and require, and not for disable", () => {
+		const modes = ["prefer", "require", "disable"].map(
+			(mode) => parseDatabaseConfig(`${local}?sslmode=${mode}`).ssl,
+		);
+
+		expect(modes).toEqual([
+			{ rejectUnauthorized: true },
+			{ rejectUnauthorized: true },
+			false,
+		]);
+	});
+
+	it("blocks the pgpass lookup when the URL has no password", () => {
+		const { password } = parseDatabaseConfig(
+			"postgres://flowops@127.0.0.1/flowops",
+		);
+
+		expect(typeof password).toBe("function");
+	});
+
+	it("still validates, without echoing the value", () => {
+		expect(() => parseDatabaseConfig(`${local}?sslmode=no-verify`)).toThrow(
+			"sslmode deve ser",
+		);
 	});
 });
