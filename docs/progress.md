@@ -678,3 +678,12 @@
 - Desvio aprovado pelo tech lead (FLOW-15B-03): um único responsável pelos sinais, o tratador próprio, sem `enableShutdownHooks()`, porque o Nest 12 reenviaria o sinal. O sinal real vai em `app.close(signal)`.
 - Desvios e decisões: o FLOW-15B-11 não muda código. As únicas ocorrências de `toolchain-canary` no `git grep` são as ordens históricas 1.2, 1.4 e 1.5b e este handoff (exceção registrada pelo tech lead). O `PORT=0` passou a ser aceito pela API, para os testes.
 - Estado: em andamento.
+
+#### 1.5b — Prova da rodada 1
+
+- Antes do commit de código `0c9fd0e`: `index`, `identity` e `message` com 0; depois, `history` com 0; mensagem sem BOM (`66 69 78`).
+- Clone limpo de `0c9fd0e` (o código final; só este registro difere), todos com 0: `install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (160 passados e 2 pulados, os de SIGTERM real), `build`, `db:check` e o autoteste da higiene.
+- Mesmo clone, projeto `flowops-proof-1-5b`: `up -d --wait`, `db:migrate` e `test:integration` (34 passados e 3 pulados) com 0; `down -v` com 0, sem contêiner nem volume restante.
+- API e worker compilados, iniciados com `node --env-file-if-exists=.env`, `PORT=0` e o opt-in de IPC: a API logou `api ready` com a porta efetiva, respondeu `/health` com 200 e saiu com 0 por IPC; o worker saiu com 0. Os logs de inicialização do Nest saíram em JSON (`context` `RouterExplorer` e `NestApplication`). Nenhum processo restante.
+- Não executados: `gh pr checks`, `pnpm audit` e o SIGTERM real (só o CI Linux). Nada de push, remote, PR ou merge.
+- Último commit verde: `0c9fd0e`. Próxima ação: reinspeção do Codex (última rodada) e, depois, push e PR com a autorização do Rodrigo.
