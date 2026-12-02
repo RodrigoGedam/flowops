@@ -279,8 +279,6 @@ importers:
         specifier: 24.19.4
         version: 24.19.4
 
-  packages/toolchain-canary: {}
-
 packages:
 
   '@balena/dockerignore@1.0.2':
