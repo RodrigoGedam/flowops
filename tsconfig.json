@@ -4,6 +4,7 @@
 		{ "path": "./packages/database" },
 		{ "path": "./packages/observability" },
 		{ "path": "./apps/api" },
+		{ "path": "./apps/worker" },
 		{ "path": "./packages/toolchain-canary" }
 	]
 }
