@@ -56,23 +56,9 @@ function readString(
 			const code = hexCodeUnit(source, cursor);
 			if (Number.isNaN(code))
 				return { kind: "malformed", start: escapeStart };
+			// Preserva U+0000 e substitutos sem par para as validações de P10, P18 e V27.
+			parts.push(String.fromCharCode(code));
 			cursor += 4;
-			// O jsonb da versão publicada exige que substitutos escapados formem um par.
-			if (code >= 0xd800 && code <= 0xdbff) {
-				const low = hexCodeUnit(source, cursor + 2);
-				if (
-					!source.startsWith("\\u", cursor) ||
-					!(low >= 0xdc00 && low <= 0xdfff)
-				) {
-					return { kind: "malformed", start: escapeStart };
-				}
-				parts.push(String.fromCharCode(code, low));
-				cursor += 6;
-			} else {
-				if (code >= 0xdc00 && code <= 0xdfff)
-					return { kind: "malformed", start: escapeStart };
-				parts.push(String.fromCharCode(code));
-			}
 		} else {
 			const decoded = SIMPLE_ESCAPES[escape];
 			if (decoded === undefined)

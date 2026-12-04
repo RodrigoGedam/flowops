@@ -49,14 +49,37 @@ function duplicatePointer(stack: Frame[], name: string): string {
 	return parts.join("");
 }
 
+function assertDepthLimit(limit: number, option: string): void {
+	if (!Number.isSafeInteger(limit) || limit < 0)
+		throw new RangeError(`${option} must be a non-negative safe integer`);
+}
+
+function checkedDefaultLimit(options: JsonReadOptions): number {
+	// Opções inválidas são erros do chamador, mesmo se o documento não usar o limite.
+	if (options.mode === "document") {
+		assertDepthLimit(options.maxDepth, "maxDepth");
+		return options.maxDepth;
+	}
+	assertDepthLimit(options.defaultMaxDepth, "defaultMaxDepth");
+	if (options.memberLimits) {
+		for (const limit of options.memberLimits.values())
+			assertDepthLimit(limit, "memberLimits value");
+	}
+	return options.defaultMaxDepth;
+}
+
 export function readJson(
 	source: string,
 	options: JsonReadOptions,
 ): JsonReadResult {
-	const defaultLimit =
-		options.mode === "document"
-			? options.maxDepth
-			: options.defaultMaxDepth;
+	return readJsonText(source, options, checkedDefaultLimit(options));
+}
+
+function readJsonText(
+	source: string,
+	options: JsonReadOptions,
+	defaultLimit: number,
+): JsonReadResult {
 	const documentScope = { kind: "document" } as const;
 	// JSON.parse sobrescreve nomes repetidos. A pilha explícita permite limitar a profundidade
 	// antes de abrir cada contêiner e evita depender da pilha de chamadas do Node.
@@ -180,6 +203,7 @@ export function readJsonBytes(
 	bytes: Uint8Array,
 	options: JsonReadOptions,
 ): JsonReadResult {
+	const defaultLimit = checkedDefaultLimit(options);
 	let source: string;
 	try {
 		// Preserva o BOM para o leitor recusá-lo e valida todos os bytes antes de ler tokens.
@@ -190,5 +214,5 @@ export function readJsonBytes(
 	} catch {
 		return { ok: false, error: { kind: "malformed" } };
 	}
-	return readJson(source, options);
+	return readJsonText(source, options, defaultLimit);
 }

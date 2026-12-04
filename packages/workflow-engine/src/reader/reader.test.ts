@@ -103,6 +103,14 @@ describe("JSON grammar", () => {
 		'{"a":1,}',
 		"[1,]",
 		"[,]",
+		"[}",
+		"{]",
+		"[1}",
+		'{"a":1]',
+		"]",
+		"{1:2}",
+		"{null:1}",
+		"{[]:1}",
 		"[",
 		'{"a"',
 		'"',
@@ -154,12 +162,11 @@ describe("JSON grammar", () => {
 		String.raw`"\uD800\uD800"`,
 		String.raw`"\uDBFF\u0041"`,
 		String.raw`{"\uDFFF":1}`,
-	])("rejects an unpaired surrogate escape %j", (source) => {
-		expect(() => JSON.parse(source) as unknown).not.toThrow();
-		expect(readJson(source, documentLimit)).toMatchObject({
-			ok: false,
-			error: { kind: "malformed" },
-		});
+	])("matches JSON.parse for an unpaired surrogate escape %j", (source) => {
+		const expected: unknown = JSON.parse(source);
+		expect(toJs(treeOf(readJson(source, documentLimit)))).toStrictEqual(
+			expected,
+		);
 	});
 
 	it("keeps key order, decoded strings and exact UTF-16 spans for every kind of value", () => {
@@ -219,6 +226,30 @@ describe("JSON grammar", () => {
 		});
 	});
 });
+
+describe.each([NaN, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+	"invalid depth limit %s",
+	(limit) => {
+		it("throws for maxDepth", () => {
+			expect(() =>
+				readJson("0", { ...documentLimit, maxDepth: limit }),
+			).toThrow(RangeError);
+		});
+		it("throws for defaultMaxDepth", () => {
+			expect(() =>
+				readJson("0", { ...envelopeLimit, defaultMaxDepth: limit }),
+			).toThrow(RangeError);
+		});
+		it("throws for a member limit even when the member is absent", () => {
+			expect(() =>
+				readJson("{}", {
+					...envelopeLimit,
+					memberLimits: new Map([["unused", limit]]),
+				}),
+			).toThrow(RangeError);
+		});
+	},
+);
 
 describe("depth and read order", () => {
 	it("counts scalars as zero and each array or object as one", () => {
@@ -349,6 +380,7 @@ describe("duplicate members", () => {
 		['{"a":1,"a":2}', "/a"],
 		[String.raw`{"a":1,"\u0061":2}`, "/a"],
 		[String.raw`{"😀":1,"\uD83D\uDE00":2}`, "/😀"],
+		['{"\udfff":1,"\\uDFFF":2}', "/\udfff"],
 		[
 			'{"nodes":[{}, {"config":{"mapping":{"k":{"value":1,"value":2}}}}]}',
 			"/nodes/1/config/mapping/k/value",
@@ -408,6 +440,14 @@ describe("duplicate members", () => {
 });
 
 describe("byte input and error content", () => {
+	it("throws for invalid depth options before decoding bytes", () => {
+		expect(() =>
+			readJsonBytes(Uint8Array.of(0xff), {
+				...documentLimit,
+				maxDepth: NaN,
+			}),
+		).toThrow(RangeError);
+	});
 	it("decodes valid UTF-8 and preserves the BOM for rejection", () => {
 		const source = ' "😀" ';
 		const encoder = new TextEncoder();

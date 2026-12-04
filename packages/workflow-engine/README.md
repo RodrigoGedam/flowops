@@ -19,7 +19,9 @@ if (result.ok) {
 ```
 
 - Em modo `document`, `maxDepth` vale para o documento inteiro. Um escalar tem profundidade zero. Cada objeto ou array acrescenta um nível.
-- Em modo `envelope`, cada membro do objeto raiz tem a própria contagem. `memberLimits` pode definir limites por nome decodificado. `defaultMaxDepth` vale para nomes sem limite próprio e para documentos cuja raiz é um array ou escalar. Use limites inteiros a partir de zero.
+- Em modo `envelope`, cada membro do objeto raiz tem a própria contagem. `memberLimits` pode definir limites por nome decodificado. `defaultMaxDepth` vale para nomes sem limite próprio e para documentos cuja raiz é um array ou escalar.
+- As duas funções exigem limites inteiros seguros a partir de zero. Um limite inválido lança `RangeError` antes da leitura do documento, inclusive para membros ausentes.
+- Strings e nomes preservam escapes de substitutos UTF-16 sem par e de U+0000 como unidades de código, da mesma forma que `JSON.parse`. As validações de entrada, rascunho e literais decidem quando recusá-los (ENG-P10, P18 e V27).
 - Objetos guardam `members` na ordem do texto. Cada membro tem `name` decodificado e `value` como nó. Arrays guardam `items`. Um nó numérico guarda `text` com o token exato e `value` com sua conversão para `Number`.
 - `start` e `end` são índices UTF-16 na string original, com `end` exclusivo. Para trabalhar com recortes, mantenha também a string passada a `readJson`.
 - `malformed` pode informar `position`. `too_deep` e `duplicate_member` informam o escopo `document` ou `member`. O `pointer` de um duplicado é relativo à raiz do escopo e segue o RFC 6901.
