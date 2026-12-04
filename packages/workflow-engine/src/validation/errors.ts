@@ -50,6 +50,18 @@ const RULES = {
 		"unexpected_source_output",
 		"A conexão não admite uma saída nomeada.",
 	],
+	"ENG-V27": [
+		"literal_unicode_invalid",
+		"O literal contém Unicode inválido.",
+	],
+	"ENG-V28": [
+		"literal_integer_unsafe",
+		"O valor numérico do literal excede o limite seguro.",
+	],
+	"ENG-V29": [
+		"node_config_too_deep",
+		"Um literal da configuração excede o limite de profundidade.",
+	],
 } as const;
 
 export type GraphValidationRuleId = keyof typeof RULES;

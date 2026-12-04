@@ -3,6 +3,11 @@ import type { JsonNode } from "../reader/nodes.js";
 import { exceedsCompactSize } from "./compact-size.js";
 import { validCondition } from "./condition.js";
 import type { GraphValidationRuleId, ValidationErrors } from "./errors.js";
+import {
+	configLiterals,
+	exceedsLiteralDepth,
+	validateLiteralContents,
+} from "./literals.js";
 import type { Structure } from "./structure.js";
 import { validTransform } from "./transform.js";
 
@@ -45,8 +50,19 @@ export function validateConfigurations(
 		const fields = new Map(
 			config.members.map(({ name, value }) => [name, value]),
 		);
+		const literals = configLiterals(type, fields);
+		const depthLimit = type === "transform" ? 31 : 32;
+		// V29 vem antes da forma, do tamanho e do conteúdo. Assim, um literal
+		// profundo demais encerra a validação da configuração sem acumular esses erros.
+		if (
+			literals.some((literal) => exceedsLiteralDepth(literal, depthLimit))
+		) {
+			add("ENG-V29");
+			continue;
+		}
 		const [ruleId, valid] = CONFIGURATION_RULES[type];
 		if (!valid(fields)) add(ruleId);
+		validateLiteralContents(literals, add);
 		if (exceedsCompactSize(config, maxNodeConfigBytes)) add("ENG-V16");
 	}
 }

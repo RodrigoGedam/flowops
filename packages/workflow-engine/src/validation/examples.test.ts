@@ -121,20 +121,30 @@ it.each([
 		const { graph } = result;
 		expect(graph.schemaVersion).toBe(1);
 		expect(graph.edges).toStrictEqual(edges);
-		expect(graph.nodes.map(({ id, type }) => ({ id, type }))).toStrictEqual(
-			nodes.map(({ id, type }) => ({ id, type })),
-		);
-		const nodeList = read.node.members.find(
-			({ name }) => name === "nodes",
-		)?.value;
-		if (nodeList?.kind !== "array") throw new Error("Expected nodes array");
-		for (const [index, item] of nodeList.items.entries()) {
-			if (item.kind !== "object")
-				throw new Error("Expected an object node");
-			const config = item.members.find(
-				({ name }) => name === "config",
-			)?.value;
-			expect(graph.nodes[index]?.config).toBe(config);
-		}
+		expect(graph.nodes).toStrictEqual(nodes);
 	},
 );
+
+it("returns V15 for G2 when the fault injection policy is disabled", () => {
+	const read = readJson(JSON.stringify({ schemaVersion: 1, ...G2 }), {
+		mode: "document",
+		maxDepth: 38,
+	});
+	if (!read.ok) throw new Error("Expected an object tree");
+	const result = validateGraphStructure(read.node, {
+		faultInjectionEnabled: false,
+	});
+	if (result.ok) throw new Error("Expected a graph validation error");
+	expect(
+		result.errors.map(({ detail, ...error }) => {
+			expect(detail).toEqual(expect.any(String));
+			return error;
+		}),
+	).toStrictEqual([
+		{
+			ruleId: "ENG-V15",
+			code: "fault_injection_disabled",
+			nodeId: "flaky",
+		},
+	]);
+});

@@ -1,6 +1,7 @@
 import {
 	NODE_TYPES,
 	type GraphEdge,
+	type GraphNode,
 	type GraphNodeType,
 	type StructuralGraph,
 } from "../graph/types.js";
@@ -8,6 +9,7 @@ import type { JsonNode, JsonObject } from "../reader/nodes.js";
 import type { GraphDocument } from "./document.js";
 import type { ValidationErrors } from "./errors.js";
 import { objectFields, usableId } from "./fields.js";
+import { toJsonValue } from "./json-value.js";
 
 interface NodeLocation {
 	index: number;
@@ -21,8 +23,9 @@ export type StructureNode = NodeLocation &
 		| { failedRule: "ENG-V05" | "ENG-V09"; config: JsonNode | undefined }
 	);
 
-export interface StructureEdge extends GraphEdge {
+export interface StructureEdge extends Omit<GraphEdge, "sourceOutput"> {
 	index: number;
+	sourceOutput?: string;
 }
 
 export interface Structure {
@@ -146,12 +149,17 @@ export function buildStructuralGraph({
 		schemaVersion: 1,
 		nodes: nodes
 			.filter((node) => node.failedRule === undefined)
-			.map(({ id, type, config }) => ({ id, type, config })),
+			.map(({ id, type, config }) => {
+				// A fase 3 já verificou a forma da config e a segurança de seus literais.
+				return { id, type, config: toJsonValue(config) } as GraphNode;
+			}),
 		edges: edges.map(({ id, source, target, sourceOutput }) => ({
 			id,
 			source,
 			target,
-			...(sourceOutput === undefined ? {} : { sourceOutput }),
+			...(sourceOutput === "true" || sourceOutput === "false"
+				? { sourceOutput }
+				: {}),
 		})),
 	};
 }

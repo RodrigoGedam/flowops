@@ -85,6 +85,9 @@ const v18 = {
 	code: "unexpected_source_output",
 	edgeId: "e1",
 };
+const v27 = { ruleId: "ENG-V27", code: "literal_unicode_invalid", nodeId: "a" };
+const v28 = { ruleId: "ENG-V28", code: "literal_integer_unsafe", nodeId: "c" };
+const v29 = { ruleId: "ENG-V29", code: "node_config_too_deep", nodeId: "a" };
 
 it.each([
 	[graphText([{ ...trigger, config: { cron: "* * * * *" } }]), v11],
@@ -311,4 +314,184 @@ it("skips V17 and V18 for rejected source nodes and V06-rejected edges", () => {
 		},
 		{ ruleId: "ENG-V09", code: "unknown_node_type", nodeId: "u" },
 	]);
+});
+
+function literalGraph(node: unknown, token: string, id: string): string {
+	return graphText([trigger, node], [edge("t", id)]).replace(
+		'"LITERAL"',
+		token,
+	);
+}
+
+const transformLiteral = (token: string) =>
+	literalGraph(transform({ k: { value: "LITERAL" } }), token, "a");
+const conditionLiteral = (token: string, group?: "any" | "all") => {
+	const item = { ...clause, value: "LITERAL" };
+	return literalGraph(
+		condition(group === undefined ? item : { [group]: [item] }),
+		token,
+		"c",
+	);
+};
+const nestedArrays = (depth: number, body = "") =>
+	"[".repeat(depth) + body + "]".repeat(depth);
+
+it.each([
+	'"x\\u0000y"',
+	'"\\ud800"',
+	'{"nested":[{"bad\\u0000key":1}]}',
+	'["\\u0000","\\udc00"]',
+])("ENG-V27 rejects invalid literals once for %s", (token) =>
+	expect(errors(transformLiteral(token))).toStrictEqual([v27]),
+);
+
+it.each(['"\\ud83d\\ude00"', '"\\\\u0000"'])(
+	"accepts Unicode literal %s",
+	(token) => {
+		expect(readAndValidate(transformLiteral(token)).ok).toBe(true);
+	},
+);
+
+it.each([
+	"9007199254740991.1",
+	"9.007199254740992e15",
+	"-9007199254740992",
+	"1e400",
+])("ENG-V28 rejects the exact decimal %s", (token) =>
+	expect(errors(conditionLiteral(token))).toStrictEqual([v28]),
+);
+
+it.each([
+	"9007199254740991",
+	"-9007199254740991",
+	"9.007199254740991000e15",
+	"50000.000000000000001",
+])("accepts and converts the safe decimal %s", (token) => {
+	const result = readAndValidate(conditionLiteral(token));
+	if (!result.ok) throw new Error("Expected a valid graph");
+	expect(result.graph.nodes[1]?.config).toStrictEqual({
+		...clause,
+		value: Number(token),
+	});
+});
+
+it("ENG-V29 rejects 32 nested arrays in a transform literal and accepts 31", () => {
+	expect(errors(transformLiteral(nestedArrays(32)))).toStrictEqual([v29]);
+	expect(readAndValidate(transformLiteral(nestedArrays(31))).ok).toBe(true);
+});
+
+it("ENG-V29 rejects 33 arrays in a single condition and leaves 32 to V12", () => {
+	expect(errors(conditionLiteral(nestedArrays(33)))).toStrictEqual([
+		{ ...v29, nodeId: "c" },
+	]);
+	expect(errors(conditionLiteral(nestedArrays(32)))).toStrictEqual([v12]);
+});
+
+it("ENG-V29 ignores the contents of nonliteral trigger and fault configuration members", () => {
+	const token = nestedArrays(34);
+	expect(
+		errors(
+			literalGraph(
+				{ ...trigger, id: "extra", config: { x: "LITERAL" } },
+				token,
+				"extra",
+			),
+		),
+	).toStrictEqual([{ ...v11, nodeId: "extra" }]);
+	expect(
+		errors(
+			literalGraph(
+				fault({ fail_first_n_attempts: "LITERAL" }),
+				token,
+				"f",
+			),
+			{ faultInjectionEnabled: false },
+		),
+	).toStrictEqual([v14, v15]);
+});
+
+it.each([
+	transformLiteral(nestedArrays(33)),
+	conditionLiteral(nestedArrays(33), "all"),
+	conditionLiteral(nestedArrays(33), "any"),
+	literalGraph(
+		{ ...trigger, id: "extra", config: { x: "LITERAL" } },
+		nestedArrays(35),
+		"extra",
+	),
+])("the reader rejects an over-depth document before phase 3", (source) => {
+	expect(readJson(source, { mode: "document", maxDepth: 38 })).toStrictEqual({
+		ok: false,
+		error: { kind: "too_deep", scope: { kind: "document" } },
+	});
+});
+
+it("ENG-V29 precedes shape, size, Unicode and numeric literal checks for each node", () => {
+	const deep = nestedArrays(32, '"x\\u0000", 1e400');
+	const source = literalGraph(
+		transform({ k: { path: "id", value: "LITERAL" } }),
+		deep,
+		"a",
+	);
+	expect(errors(source, { maxNodeConfigBytes: 2 })).toStrictEqual([v29]);
+	expect(
+		errors(conditionLiteral(nestedArrays(33, '"\\ud800",1e400')), {
+			maxNodeConfigBytes: 2,
+		}),
+	).toStrictEqual([{ ...v29, nodeId: "c" }]);
+});
+
+it("sorts mixed configuration, edge and numeric errors by rule and primary index", () => {
+	const nodes = [
+		condition({ ...clause, path: "$.order", value: "LITERAL" }, "z"),
+		condition({ ...clause, path: "a..b", value: "LITERAL" }, "a"),
+		trigger,
+	];
+	const source = graphText(nodes, [
+		edge("a", "t", "z-edge"),
+		edge("z", "t", "a-edge"),
+	]).replaceAll('"LITERAL"', "9007199254740991.1");
+	expect(errors(source)).toStrictEqual([
+		{ ...v12, nodeId: "z" },
+		{ ...v12, nodeId: "a" },
+		{ ...v17, edgeId: "z-edge" },
+		{ ...v17, edgeId: "a-edge" },
+		{ ...v28, nodeId: "z" },
+		{ ...v28, nodeId: "a" },
+	]);
+});
+
+it("constructs literal __proto__ as an own data property and preserves serialization", () => {
+	const token = '{"__proto__":{"x":1}}';
+	const result = readAndValidate(transformLiteral(token));
+	if (!result.ok) throw new Error("Expected a valid graph");
+	const node = result.graph.nodes[1];
+	if (node?.type !== "transform")
+		throw new Error("Expected a transform node");
+	const field = node.config.mapping.k;
+	if (!field || !("value" in field))
+		throw new Error("Expected a mapping literal");
+	const value = field.value;
+	if (value === null || typeof value !== "object")
+		throw new Error("Expected an object literal");
+	expect(Object.hasOwn(value, "__proto__")).toBe(true);
+	expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+	expect(JSON.stringify(value)).toBe(token);
+});
+
+it("keeps configuration and edge values out of error details", () => {
+	const marker = "DO_NOT_ECHO_CONFIG";
+	const text = graphText(
+		[
+			trigger,
+			condition({ ...clause, path: marker, value: marker }),
+			transform({ [marker]: { value: marker + "\0" } }),
+		],
+		[{ ...edge("c", "a", "e2"), sourceOutput: marker }],
+	);
+	const result = readAndValidate(text);
+	if (result.ok) throw new Error("Expected graph validation errors");
+	expect(result.errors).toHaveLength(3);
+	for (const { detail } of result.errors)
+		expect(detail).not.toContain(marker);
 });

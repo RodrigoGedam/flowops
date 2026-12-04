@@ -1,7 +1,7 @@
 import type { StructuralGraph } from "../graph/types.js";
 import { ValidationErrors, type GraphValidationError } from "./errors.js";
 
-/** O sucesso cobre V01–V10. Publicação e execução exigem o futuro validateGraph completo. */
+/** O sucesso cobre as fases 1 a 3. Publicação e execução exigem o validateGraph da 2.1c. */
 export type GraphStructureResult =
 	| { ok: false; errors: GraphValidationError[] }
 	| { ok: true; graph: StructuralGraph };

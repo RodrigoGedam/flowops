@@ -5,11 +5,21 @@ export {
 	type GraphStructureOptions,
 } from "./graph/limits.js";
 export type {
+	ConditionClause,
+	ConditionConfig,
+	ConditionOperator,
+	FaultInjectionConfig,
 	GraphEdge,
 	GraphNode,
 	GraphNodeType,
+	JsonScalarValue,
+	JsonValue,
+	ManualTriggerConfig,
 	StructuralGraph,
+	TransformConfig,
+	TransformField,
 } from "./graph/types.js";
+export { checkInputContent, type InputContentError } from "./input/content.js";
 export type { JsonReadError, JsonReadScope } from "./reader/errors.js";
 export type { JsonNode } from "./reader/nodes.js";
 export {
