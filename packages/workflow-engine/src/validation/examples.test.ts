@@ -428,6 +428,12 @@ describe("specification graphs", () => {
 			[node(15, "fault_injection_disabled", "f")],
 			{ faultInjectionEnabled: false },
 		],
+		[
+			"G2 with fault injection disabled",
+			spec.g2,
+			[node(15, "fault_injection_disabled", "flaky")],
+			{ faultInjectionEnabled: false },
+		],
 		["V16", spec.v16, [v16], { maxNodeConfigBytes: 32 }],
 		["V17", spec.v17, [connection(17, "condition_output_invalid", "e2")]],
 		["V18", spec.v18, [connection(18, "unexpected_source_output", "e1")]],
