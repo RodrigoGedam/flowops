@@ -257,17 +257,31 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (04/12/2026, após a 2.1b1)
+## Próxima sessão — ponto de retomada (04/12/2026, após a 2.1b2)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a e 2.1b1 estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
-- A 2.1b (G) foi dividida em 04/12/2026, com a aprovação do Rodrigo:
-    - [2.1b1 — Tipos, erros e validação estrutural](work-orders/2.1b1.md): integrada;
-    - **2.1b2 — Configurações e literais**: é a próxima. Cobre V11–V18 e V27–V29, G04–G07, C01, C16, L04, P10 e P11 (as checagens puras do input) e a opção `faultInjectionEnabled` (V15).
-- Próxima ação: o tech lead escreve a ordem `docs/work-orders/2.1b2.md`, pede a revisão do Codex e a aprovação do Rodrigo, e então despacha o Codex Sol high (inspeção pela Sonnet high). A ordem precisa incluir os achados baixos da 2.1b1:
-    - **F1:** a fase 3 (`structure.ts`) descarta o nó reprovado em V09 e não guarda os índices originais. A 2.1b2 ajusta o retorno da fase 3 para entregar os nós com ID utilizável (índice, `id`, `type` bruto, `config` e o estado em V05/V09) e as conexões aprovadas em V06 com o índice. A 2.1c vai precisar disso para a V25 (exemplo da E02: `[V09 x, V25 x]`). Também revisa a condição de parada do pipeline: hoje qualquer erro da fase 3 encerra, mas só V05–V08 e V10 devem impedir as fases 4 e 5;
-    - **F2:** completar a nota técnica da 2.1b1 com os módulos, a direção das dependências, o comando de teste e as limitações (plano §9);
-    - **F3** (decisão do tech lead, 04/12/2026): `source` ou `target` fora de `^[A-Za-z0-9_-]{1,64}$` é V06, e a conexão não passa pela V10. Isso é coerente com a G02 e deve ser registrado na nota.
-- API atual do motor: `readJson`/`readJsonBytes` (2.1a) e `validateGraphStructure` (2.1b1). O sucesso desta última é só estrutural; o `validateGraph` completo vem na 2.1c.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1 e 2.1b2 estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- **Roteamento só com o Claude**, por decisão do Rodrigo em 04/12/2026: a cota do Codex chegou a 99%. A regra vale até o Rodrigo avisar que o Codex voltou. A partir daí, o roteamento do backlog volta na subetapa seguinte, sem trocar de modelo no meio de uma subetapa. Enquanto isso:
+    - o worker do motor é a Claude Sonnet 5.5 high;
+    - a inspeção do código é da Claude Opus 5.5 high, em sessão nova e sem editar, pelo runner `inspect --host claude --builder claude --model claude-opus-5-5 --effort high`;
+    - a revisão das ordens é da Opus 5.5 medium, em sessão nova;
+    - a revisão deixa de ser "pelo outro provedor" (`AGENTS.md` e Definition of Done). É outro modelo, em outro contexto, do mesmo provedor, e cada handoff registra essa limitação;
+    - o `packages/workflow-engine` deixa de ser exclusivo do Codex e passa para o worker Claude da subetapa.
+- Próxima subetapa: **[2.1c — Topologia e referências](specifications/backlog.md)** (M).
+    - Cobre as fases 4 e 5: V19–V26, G08, G09, E02, C04 e X05.
+    - Expõe o `validateGraph` completo.
+    - Testa todos os grafos válidos e inválidos das seções 1 e 2.
+- Próxima ação: o tech lead escreve a ordem `docs/work-orders/2.1c.md`, pede a revisão da Opus medium e a aprovação do Rodrigo, e só então despacha a Sonnet high. A ordem precisa incluir os achados baixos da inspeção da 2.1b2:
+    - **B2-F1:** num `condition` com `all` ou `any`, o `value` da raiz não é literal de cláusula. Hoje sai `[V12, V28]` onde deveria sair só `[V12]` (`validation/literals.ts`). Precisa de teste com a lista exata;
+    - **B2-F2:** completar o porquê dos comentários didáticos de `faultInjectionEnabled` (sem valor padrão, para não escolher em silêncio uma política de segurança), da V29 (que vem primeiro) e de `$steps` (que depende da topologia);
+    - **B2-F3:** o teste do bloqueio da fase 4 precisa cobrir V06, V07, V08 e V10, e mostrar que a V09 não bloqueia;
+    - **B2-F4:** passar para o passado o parágrafo da nota 2.1b1 que diz que a `config` é uma referência à árvore.
+- API atual do motor:
+    - `readJson` e `readJsonBytes` (2.1a);
+    - `validateGraphStructure`, que cobre as fases 1 a 3 e só garante a estrutura (2.1b1 e 2.1b2);
+    - `checkInputContent`, para P10 e P11 (2.1b2).
+
+    O `validateGraph` completo vem na 2.1c.
+
 - Worker Codex no Orca (lições da 2.1a):
     - **Sandbox:** o sandbox do Codex não acha o pnpm standalone (saída 127) nem escreve nos metadados do worktree (`git add` com saída 128). O Rodrigo autorizou, só no terminal do worker, rodar fora do sandbox o pnpm das provas, o `git add`, os commits locais e o clone de prova. O tech lead não pode conceder essa liberação; ela é do Rodrigo, a cada subetapa.
     - **Hooks:** um terminal novo do Codex pode parar na tela "Hooks need review". O Rodrigo confiou nos hooks abrindo o `codex` uma vez no worktree. Se a tela voltar, peça ao Rodrigo antes de despachar.
@@ -850,3 +864,19 @@
 - **Pendências, riscos e limitações** O sucesso cobre as fases 1 a 3. A 2.1c verifica a topologia e as referências entre etapas, e a 2.6a trata a ordem de P12 e o HTTP. A inspeção independente e a aprovação do Rodrigo estão pendentes.
 - **Próxima ação recomendada** Inspeção independente do HEAD da branch conforme a ordem 2.1b2.
 - **Estado** Em andamento.
+
+### 2.1b2 — Inspeção e integração (04/12/2026)
+
+- Prova do tech lead (Claude Opus 5.5) num clone limpo de **`dd30535`**, o HEAD final. Tudo saiu com 0:
+    - os 7 passos do CI (`test` com 426 passados e 2 pulados), `db:check`, o autoteste da higiene e `history`;
+    - `pnpm --filter @flowops/workflow-engine test`, com 266 passados.
+
+    Nenhum commit tem BOM, e não há `JSON.parse(` em produção. Este registro fecha o achado B2-F5.
+
+- Inspeção (Sonnet 5.5 high, observado `claude-sonnet-5-5`, sessão nova): APPROVED na primeira rodada, sem nenhum achado alto ou médio. O inspetor rastreou o algoritmo de V28 e P11 com expoentes extremos e conferiu a V16 com escapes e `-0`.
+    - Os achados baixos B2-F1 a F4 vão para a ordem da 2.1c, por decisão do Rodrigo (opção 2), para não gastar uma rodada de correção.
+- Publicação autorizada pelo Rodrigo: PR [#8](https://github.com/RodrigoGedam/flowops/pull/8). Os jobs `verify` (428/428) e `integration` (37/37) passaram.
+- Integração aprovada pelo Rodrigo: fast-forward da `main` até `dd30535`, `history` e `index` com 0 e push. O PR #8 ficou merged, e a branch remota e o worktree foram removidos.
+- Worker: Codex GPT-6.2 Sol high, com o modelo observado `gpt-6.2-sol` e esforço high.
+- Último commit verde: `dd30535`.
+- Estado: concluído e validado.
