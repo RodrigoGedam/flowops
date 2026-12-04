@@ -20,6 +20,7 @@ import {
 	validateStructure,
 	type Structure,
 } from "./structure.js";
+import { validateReferences } from "./references.js";
 import { validateTopology } from "./topology.js";
 
 function structuralPhases(
@@ -41,6 +42,8 @@ function structuralPhases(
 	};
 }
 
+// Etapa interna, com as fases 1 a 3, fora das exportações públicas: um sucesso dela ainda
+// admite ciclo, nó solto ou referência inválida, e quem a chamasse poderia publicar o grafo.
 export function validateGraphStructure(
 	root: JsonNode,
 	options: GraphStructureOptions,
@@ -48,6 +51,7 @@ export function validateGraphStructure(
 	return runGraphPhases(structuralPhases(root, options));
 }
 
+// Fases 1 a 5. Só o sucesso daqui autoriza publicar.
 export function validateGraph(
 	root: JsonNode,
 	options: GraphStructureOptions,
@@ -55,5 +59,6 @@ export function validateGraph(
 	return runGraphPhases({
 		...structuralPhases(root, options),
 		topology: validateTopology,
+		references: validateReferences,
 	});
 }

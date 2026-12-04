@@ -1,9 +1,6 @@
 import { expect, it } from "vitest";
-import {
-	readJson,
-	validateGraphStructure,
-	type GraphStructureOptions,
-} from "../index.js";
+import { readJson, type GraphStructureOptions } from "../index.js";
+import { validateGraphStructure } from "./validate.js";
 
 const trigger = { id: "t", type: "manual_trigger", config: {} };
 const condition = (config: unknown, id = "c") => ({

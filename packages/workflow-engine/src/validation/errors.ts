@@ -66,6 +66,10 @@ const RULES = {
 		"unreachable_node",
 		"O nó não é alcançável a partir do gatilho.",
 	],
+	"ENG-V26": [
+		"step_reference_invalid",
+		"A referência a etapa não aponta um ancestral do nó.",
+	],
 	"ENG-V27": [
 		"literal_unicode_invalid",
 		"O literal contém Unicode inválido.",

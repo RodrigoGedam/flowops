@@ -34,4 +34,4 @@ export type {
 	GraphValidationRuleId,
 } from "./validation/errors.js";
 export type { GraphStructureResult } from "./validation/pipeline.js";
-export { validateGraphStructure } from "./validation/validate.js";
+export { validateGraph } from "./validation/validate.js";

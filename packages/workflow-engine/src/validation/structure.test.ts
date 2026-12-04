@@ -1,12 +1,12 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	readJson,
-	validateGraphStructure,
 	type GraphStructureOptions,
 	type GraphStructureResult,
 	type GraphValidationError,
 	type JsonNode,
 } from "../index.js";
+import { validateGraphStructure } from "./validate.js";
 import { validateDocument } from "./document.js";
 import { ValidationErrors } from "./errors.js";
 import { validateStructure } from "./structure.js";
