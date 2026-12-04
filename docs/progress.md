@@ -781,3 +781,28 @@
 - Worker: Codex GPT-6.2 Sol high, pedido; o modelo observado não aparece nos metadados do Orca. O Rodrigo autorizou, no terminal do worker, rodar fora do sandbox o pnpm das provas, o `git add`, os commits e o clone de prova.
 - Último commit verde: `0561b17`.
 - Estado: concluído e validado.
+
+## 2.1b1 — Tipos, erros e validação estrutural
+
+- **Data** 04/12/2026.
+- **Fase / ID da tarefa** Etapa 2, subetapa 2.1b1.
+- **Branch e commit** `etapa/2.1b1-validacao-estrutural`, base `f7ff08a` da `main`. Tipos e pipeline em `4b4ce7c1e25ce59fee55706128249568a61e1ec1`, regras V01–V10 em `14113cdf5a27e2ac1eaaa9b5a8121ef838709765`. O commit documental acrescenta este registro.
+- **Objetivo e critérios de aceitação** Implementar a [ordem 2.1b1](work-orders/2.1b1.md), com tipos, limites, erros E01, fases E02 e validação V01–V10. Provar os oito itens de aceite, incluindo o clone do HEAD final e os cinco defeitos propositais.
+- **Alterações realizadas** Nova API `validateGraphStructure` sobre a árvore do leitor. Os 58 testes adicionados incluem os erros exatos de V01–V10, os grafos G1 a G3, o ID compartilhado entre nó e conexão, os limites e a ordenação. Os detalhes dos erros são constantes em português.
+- **Arquivos relevantes** `packages/workflow-engine/src/{graph,validation}/`, `packages/workflow-engine/src/index.ts`, `packages/workflow-engine/README.md`, `docs/technical/README.md`, a nota técnica e este handoff.
+- **Decisões e ADRs** Aplicados os ADRs 0006 e 0008. O grafo tem novas listas e objetos de nós e conexões, com `config` por referência à árvore. A nota técnica registra as decisões da ordem sobre IDs utilizáveis, precedência e localização de erros. A API recebe apenas os limites de estrutura.
+- **Documento técnico** [2.1b1 — Tipos, erros e validação estrutural](technical/2.1b1-validacao-estrutural.md).
+- **Worker e revisor** Worker Codex GPT-6.2 Sol high solicitado. O processo do worker informou `gpt-6.2-sol` e `model_reasoning_effort=high`. Claude Sonnet 5.5 high solicitado para a inspeção independente. Execução e observação da inspeção pendentes.
+- **Comandos de validação e resultados reais**
+    - Pré-condições no worktree de `f7ff08a`: `pnpm install --frozen-lockfile` e `history` com saída `0`. A primeira chamada combinada via PowerShell perdeu as aspas do Git Bash, com saída `2` fora do sandbox. Executar cada prova em separado confirmou os resultados.
+    - No worktree, os dois commits de código passaram em `git add`, `index`, `identity`, `message`, `git commit -F` e `history`, todos com saída `0`. As mensagens começaram por `66 65 61` em UTF-8 sem BOM. No primeiro commit, o script temporário retornou `2` ao interpretar um acento grave em seu último comando, depois de `git commit -F` e `history` terem saído com `0`. O segundo commit usou o script corrigido.
+    - No worktree e antes dos dois commits de código, `install --frozen-lockfile`, `format:check`, `typecheck`, `lint`, `test`, `build`, `db:check`, autoteste da higiene, `git diff --cached --check` e `pnpm --filter @flowops/workflow-engine test` saíram com `0`. Em `4b4ce7c`, a suíte geral teve 289 aprovados e o motor teve 129. Em `14113cd`, a suíte geral teve 341 aprovados e o motor teve 181. A suíte geral pulou dois testes de SIGTERM real no Windows nas duas execuções.
+    - Antes da implementação das regras e da exportação pública, os 52 novos testes da API saíram com `1` porque a função estava ausente. Com a implementação, eles passaram como parte dos 181 testes do motor.
+    - Defeitos propositais, cada um com saída `1`: comparar a versão via `Number` (3 testes reprovados), continuar após a fase 2 (3), omitir o índice da entidade na ordenação (1), desconsiderar em V07 nós reprovados em V05 (2) e aceitar `position` (1). Cada arquivo foi restaurado antes da próxima prova. Depois das cinco restaurações, o pacote voltou a sair com `0`, com 181 testes aprovados.
+    - B1 da 2.1a: clone descartável de `f7ff08ae64c5f198b378ad0d31037cf6553f1dfb` no temporário do sistema. `pnpm install --lockfile-only`, sem opção de congelamento, saiu com `0` para os seis projetos e deixou `pnpm-lock.yaml` intacto. O importer do motor continua ausente.
+    - Fora do sandbox, com aprovação no terminal, foram executados Orca, a consulta aos campos de modelo e esforço do processo, o Git Bash com pnpm standalone para instalação, formatação e provas, as cinco mutações com restauração, a higiene, os comandos de staging e commit locais e os clones locais de prova no temporário do sistema. A higiene teve a saída suprimida.
+    - A prova em clone limpo do HEAD documental e a higiene desse commit ficam no relatório Orca, com o hash após a criação do commit. CI Linux, Docker, integração com banco, operações remotas e inspeção independente ficaram fora da execução do worker.
+- **Último commit verde (ponto de retomada)** `14113cd`, código com provas no worktree. O relatório Orca identifica o HEAD documental provado em clone limpo.
+- **Pendências, riscos e limitações** A inspeção independente e a aprovação do Rodrigo estão pendentes. O sucesso de `validateGraphStructure` cobre V01–V10 e não autoriza publicar ou executar. O chamador precisa tratar a árvore compartilhada de `config` como somente leitura.
+- **Próxima ação recomendada** Inspeção independente no HEAD da branch segundo a ordem 2.1b1.
+- **Estado** Em andamento.
