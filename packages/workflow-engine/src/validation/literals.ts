@@ -20,11 +20,17 @@ export function configLiterals(
 			}
 		}
 	} else if (type === "condition") {
-		const value = fields.get("value");
-		if (value !== undefined) literals.push(value);
-		for (const name of ["all", "any"]) {
-			const group = fields.get(name);
-			if (group?.kind !== "array") continue;
+		// Só as formas que a V12 reconhece têm literais de cláusula: a cláusula sozinha ou um
+		// único grupo. O value ao lado de all/any e os grupos de uma config com os dois são
+		// forma inválida, e conferir seu conteúdo somaria um erro sobre algo que não é literal.
+		const all = fields.get("all");
+		const any = fields.get("any");
+		if (all === undefined && any === undefined) {
+			const value = fields.get("value");
+			if (value !== undefined) literals.push(value);
+		} else if (all === undefined || any === undefined) {
+			const group = all ?? any;
+			if (group?.kind !== "array") return literals;
 			for (const clause of group.items) {
 				if (clause.kind !== "object") continue;
 				const literal = clause.members.find(

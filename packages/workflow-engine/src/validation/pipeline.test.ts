@@ -103,6 +103,11 @@ describe("ENG-E02", () => {
 	it.each([
 		["ENG-V12", true, false],
 		["ENG-V05", false, false],
+		["ENG-V06", false, false],
+		["ENG-V07", false, false],
+		["ENG-V08", false, false],
+		["ENG-V10", false, false],
+		["ENG-V09", true, false],
 		[undefined, true, true],
 	] as const)(
 		"gates topology and references after %s",

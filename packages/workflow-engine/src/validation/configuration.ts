@@ -52,8 +52,8 @@ export function validateConfigurations(
 		);
 		const literals = configLiterals(type, fields);
 		const depthLimit = type === "transform" ? 31 : 32;
-		// V29 vem antes da forma, do tamanho e do conteúdo. Assim, um literal
-		// profundo demais encerra a validação da configuração sem acumular esses erros.
+		// V29 vem antes da forma, do tamanho e do conteúdo porque barra o literal profundo
+		// demais antes que as outras checagens o percorram. A validação desta config para aqui.
 		if (
 			literals.some((literal) => exceedsLiteralDepth(literal, depthLimit))
 		) {

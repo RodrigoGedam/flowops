@@ -372,6 +372,37 @@ it.each([
 	});
 });
 
+// Numa config que mistura as formas, o que não é literal de cláusula fica só com a V12.
+it.each([
+	["unsafe integer at the root", "all", "9007199254740992"],
+	["unsafe integer at the root", "any", "9007199254740992"],
+	["U+0000 at the root", "all", '"\\u0000"'],
+	["33 arrays at the root", "all", nestedArrays(33)],
+])("reports only V12 for %s beside %s", (_name, group, token) => {
+	const config = { [group]: [clause], value: "LITERAL" };
+	const source = literalGraph(condition(config), token, "c");
+	expect(errors(source)).toStrictEqual([v12]);
+});
+
+it("reports only V12 for clauses of a config with both all and any", () => {
+	const unsafe = { path: "a", operator: "==", value: "LITERAL" };
+	const source = literalGraph(
+		condition({ all: [clause], any: [unsafe] }),
+		"9007199254740992",
+		"c",
+	);
+	expect(errors(source)).toStrictEqual([v12]);
+});
+
+it.each(["all", "any"] as const)(
+	"still checks the literals of the clauses in %s",
+	(group) => {
+		expect(
+			errors(conditionLiteral("9007199254740992", group)),
+		).toStrictEqual([v28]);
+	},
+);
+
 it("ENG-V29 rejects 32 nested arrays in a transform literal and accepts 31", () => {
 	expect(errors(transformLiteral(nestedArrays(32)))).toStrictEqual([v29]);
 	expect(readAndValidate(transformLiteral(nestedArrays(31))).ok).toBe(true);

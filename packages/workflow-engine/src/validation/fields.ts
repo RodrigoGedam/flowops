@@ -23,7 +23,8 @@ export function isPathSegment(text: string): boolean {
 export function validPath(node: JsonNode | undefined): boolean {
 	if (node?.kind !== "string") return false;
 	const segments = node.value.split(".");
-	// Aqui basta a sintaxe de $steps. A V26 vai conferir a existência e ancestralidade.
+	// Aqui basta a sintaxe de $steps. Existência e ancestralidade dependem da topologia,
+	// por isso são conferidas só na fase 5 (V26), num grafo sem erros.
 	if (segments[0] === "$steps") {
 		const id = segments[1];
 		return (

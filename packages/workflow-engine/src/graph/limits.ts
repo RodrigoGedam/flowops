@@ -3,7 +3,8 @@ export const DEFAULT_MAX_EDGES = 100;
 export const DEFAULT_MAX_NODE_CONFIG_BYTES = 8192;
 
 export interface GraphStructureOptions {
-	// A aplicação informa a política do ambiente ao validar o grafo.
+	// A aplicação informa a política do ambiente ao validar o grafo. Não há valor padrão
+	// porque um padrão escolheria em silêncio uma política de segurança.
 	faultInjectionEnabled: boolean;
 	maxNodes?: number;
 	maxEdges?: number;
