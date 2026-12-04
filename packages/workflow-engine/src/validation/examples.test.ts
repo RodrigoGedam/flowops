@@ -560,6 +560,14 @@ describe("specification variants of phases 1 to 3", () => {
 		check(swap(spec.v27, String.raw`x\u0000y`, String.raw`\ud800`), [v27]);
 	});
 
+	// O par de substitutos válido e o texto de seis caracteres, com a barra escapada no JSON.
+	it.each([String.raw`"\ud83d\ude00"`, String.raw`"\\u0000"`])(
+		"ENG-V27 accepts %s",
+		(token) => {
+			check(swap(spec.v27, String.raw`"x\u0000y"`, token), []);
+		},
+	);
+
 	it.each(["9007199254740991", "-9007199254740991"])(
 		"ENG-V28 accepts %s",
 		(token) => {
@@ -719,14 +727,22 @@ describe("ENG-G01 to ENG-G09", () => {
 
 	it("G09 does not depend on the order of the lists", () => {
 		const graph = g1();
-		check(
+		const straight = validate(spec.g1);
+		const inverted = validate(
 			text({
 				...graph,
 				nodes: graph.nodes.toReversed(),
 				edges: graph.edges.toReversed(),
 			}),
-			[],
 		);
+		if (!straight.ok || !inverted.ok) throw new Error("Expected G1 valid");
+		const byId = <Item extends { id: string }>(items: Item[]) =>
+			new Map(items.map((entry) => [entry.id, entry]));
+		expect(byId(inverted.graph.nodes)).toEqual(byId(straight.graph.nodes));
+		expect(byId(inverted.graph.edges)).toEqual(byId(straight.graph.edges));
+		// Os arrays mantêm a ordem recebida.
+		expect(inverted.graph.nodes).toStrictEqual(graph.nodes.toReversed());
+		expect(inverted.graph.edges).toStrictEqual(graph.edges.toReversed());
 		check(
 			text({ ...graph, nodes: graph.nodes.slice(0, 1), edges: [] }),
 			[],

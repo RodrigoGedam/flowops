@@ -44,6 +44,9 @@ function numberTree(root: Vertex): Map<Vertex, Interval> {
 			leaving.exit = clock;
 			continue;
 		}
+		// Defesa em profundidade: o pipeline já garante uma árvore, onde ninguém é visitado
+		// duas vezes. Se o bloqueio falhar, o percurso ainda termina num grafo com ciclo.
+		if (intervals.has(vertex)) continue;
 		const interval = { enter: clock++, exit: 0 };
 		intervals.set(vertex, interval);
 		// O retorno fica abaixo dos filhos na pilha: só sai depois da subárvore inteira.

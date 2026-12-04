@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import * as api from "../index.js";
 import { readJson, validateGraph } from "../index.js";
+import { validateDocument } from "./document.js";
+import { ValidationErrors } from "./errors.js";
+import { validateReferences } from "./references.js";
+import { validateStructure } from "./structure.js";
 
 const trigger = { id: "t", type: "manual_trigger", config: {} };
 const clause = (path: string) => ({ path, operator: "exists", value: true });
@@ -162,6 +166,29 @@ describe("ENG-E02 phase 5", () => {
 			},
 		]);
 	});
+});
+
+// Sem a proteção contra revisita, este teste não termina e o processo cai por memória.
+it("finishes on the ENG-X05 cycle when called without the phase gate", () => {
+	const parsed = readJson(
+		JSON.stringify({
+			schemaVersion: 1,
+			nodes: [trigger, transform("a"), transform("b")],
+			edges: [
+				edge("e1", "t", "a"),
+				edge("e2", "a", "b"),
+				edge("e3", "b", "a"),
+			],
+		}),
+		{ mode: "document", maxDepth: 38 },
+	);
+	if (!parsed.ok) throw new Error("Expected a graph accepted by the reader");
+	const errors = new ValidationErrors();
+	const document = validateDocument(parsed.node, errors);
+	if (!document) throw new Error("Expected a graph document");
+	const structure = validateStructure(document, errors);
+	validateReferences(structure, errors);
+	expect(errors.ordered()).toStrictEqual([]);
 });
 
 it("does not echo graph values in topology and reference details", () => {

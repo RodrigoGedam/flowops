@@ -168,6 +168,24 @@ describe("ENG-V20 to ENG-V22", () => {
 		).toStrictEqual([v20({ nodeId: "t", edgeId: "e2" }), v24("t", "e2")]);
 	});
 
+	it("V20 keeps the first connection into the trigger when a later one closes the cycle", () => {
+		expect(
+			errors(
+				[trigger(), condition("a"), transform("b")],
+				[
+					edge("e1", "t", "a"),
+					edge("e2", "a", "t", "true"),
+					edge("e3", "a", "b", "false"),
+					edge("e4", "b", "t"),
+				],
+			),
+		).toStrictEqual([
+			v20({ nodeId: "t", edgeId: "e2" }),
+			v23("t", "e4"),
+			v24("t", "e4"),
+		]);
+	});
+
 	it("V20 points to /nodes for an empty graph", () => {
 		expect(errors([])).toStrictEqual([v20Nodes]);
 	});
@@ -433,23 +451,6 @@ describe("ENG-G09", () => {
 			config: { mapping: { priority: { value: "high" } } },
 		},
 	];
-	const edges = [
-		edge("e1", "t", "is_priority"),
-		edge("e2", "is_priority", "set_priority", "true"),
-	];
-	const byId = <Item extends { id: string }>(items: Item[]) =>
-		new Map(items.map((item) => [item.id, item]));
-
-	it("accepts inverted lists with the same nodes and connections", () => {
-		const straight = validate(nodes, edges);
-		const inverted = validate(nodes.toReversed(), edges.toReversed());
-		if (!straight.ok || !inverted.ok) throw new Error("Expected G1 valid");
-		expect(byId(inverted.graph.nodes)).toEqual(byId(straight.graph.nodes));
-		expect(byId(inverted.graph.edges)).toEqual(byId(straight.graph.edges));
-		expect(inverted.graph.nodes).toStrictEqual(nodes.toReversed());
-		expect(inverted.graph.edges).toStrictEqual(edges.toReversed());
-	});
-
 	it("accepts a graph with only the trigger", () => {
 		expect(validate([trigger()])).toStrictEqual({
 			ok: true,
