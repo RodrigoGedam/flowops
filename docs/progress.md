@@ -880,3 +880,40 @@
 - Worker: Codex GPT-6.2 Sol high, com o modelo observado `gpt-6.2-sol` e esforço high.
 - Último commit verde: `dd30535`.
 - Estado: concluído e validado.
+
+## 2.1c — Topologia e referências
+
+- **Data** 04/12/2026.
+- **Fase / ID da tarefa** Etapa 2, subetapa 2.1c.
+- **Branch e commit** `etapa/2.1c-topologia-e-referencias`, base `36381fb`. Fase 4 em `64514630c427485ea46ef16779f166f6082733e1`, fase 5 e `validateGraph` em `fec597deab892bfda3d6d425578560374dbed189`, achados B2-F1 a F3 em `795c47265d1118fd561dd5a321642c4a5b834b86` e o caso de teste restaurado em `075db33cc149ff85d272179d6297dde345575d48`. O commit seguinte acrescenta este registro e as notas.
+- **Objetivo e critérios de aceitação** Implementar as fases 4 (V19–V25) e 5 (V26), expor o `validateGraph` e resolver B2-F1 a F4, com o aceite 1 a 9. [Ordem 2.1c](work-orders/2.1c.md)
+- **Alterações realizadas** Topologia com Tarjan iterativo, referências `$steps` conferidas na árvore numerada, `validateGraph` exportado e `validateGraphStructure` fora da API pública. Literais de condição restritos às formas reconhecidas pela V12, comentários completados e testes do bloqueio ampliados. O `examples.test.ts` virou o corpus da especificação.
+- **Arquivos relevantes** `packages/workflow-engine/src/validation/`, `src/index.ts`, `src/graph/limits.ts` (um comentário), o README do motor, as notas 2.1b1 e 2.1c, o índice em `docs/technical/` e este handoff.
+- **Decisões e ADRs** ADRs 0006 e 0008, sem dependência nova e sem ADR novo. As decisões de 04/12/2026 estão na ordem.
+- **Desvios** Os dois primeiros foram aprovados pelo tech lead por mensagem no Orca.
+    - Aceite 4, segundo caso de ciclo: a ordem não dizia o tipo de `a`. Com `condition` (`e1` `"true"`, `e3` `"false"`), a lista é `[V23 a e3, V24 a e3]`. Com `transform`, é `[V19 a e3, V23 a e3, V24 a e3]`. Os dois casos têm teste.
+    - B2-F2: edição de um comentário em `graph/limits.ts`, fora da tabela de arquivos.
+    - A ordem previa 4 commits e a branch tem 5: o extra (`test:`) devolve o caso do G2 com a falha controlada desabilitada, que a reescrita de `examples.test.ts` tinha removido.
+- **Documento técnico** [2.1c — Topologia e referências](technical/2.1c-topologia-e-referencias.md).
+- **Worker e revisor** Claude Sonnet 5.5 high solicitado como worker e observado na linha de comando do processo como `--model claude-sonnet-5-5 --effort high`. Claude Opus 5.5 high solicitado como inspetor em sessão nova, sem editar. Execução e observação da inspeção pendentes.
+- **Limitação da revisão** Por decisão do Rodrigo em 04/12/2026 (cota do Codex), a revisão não é de outro provedor: é outro modelo, em outro contexto, do mesmo provedor.
+- **Comandos de validação e resultados reais**
+    - No worktree em `36381fb`, `pnpm install --frozen-lockfile` e `bash scripts/check-hygiene.sh history` saíram com `0`.
+    - Em cada um dos quatro commits de código e teste: `git diff --cached --check`, `format:check`, `lint`, `typecheck`, `test`, `build`, `db:check`, `index`, `identity`, `message`, `git commit -F` e `history` saíram com `0`. As mensagens são UTF-8 sem BOM.
+    - Suíte geral, na ordem dos commits: 456, 548, 560 e 561 testes aprovados, com 2 de SIGTERM real pulados no Windows em cada execução. O motor teve 296, 388, 400 e 401 aprovados.
+    - Os testes do B2-F1 foram rodados contra o `literals.ts` anterior: saída `1`, com 5 reprovados por V27, V28 ou V29 a mais. Nas fases 4 e 5, os testes foram escritos junto com o código, sem execução anterior à implementação.
+    - Antes dos commits, o lint acusou 2 usos de `any` num teste (saída `1`) e dois fixtures meus estavam errados (um repetia uma saída; outro punha o caractere U+0000 no texto). Foram corrigidos antes dos respectivos commits.
+    - Erros propositais sobre `795c472`, um de cada vez, restaurados sem commit, todos com saída `1` no teste do pacote:
+        - V24 com a primeira conexão interna: 16 testes reprovados;
+        - V25 apontando os nós em ciclo: 10;
+        - V26 aceitando um nó de outro ramo (sem o limite `exit`): 3;
+        - V19 ignorando o `sourceOutput`: 29;
+        - fase 5 rodando com erros da fase 4: 2 testes reprovados por asserção, inclusive o do `[V25 a]`, e outros dois arquivos de teste caíram por falta de memória (código 134), porque a V26 não termina num grafo com ciclo.
+    - Depois das restaurações, a árvore ficou limpa e o pacote saiu com `0` e 400 aprovados.
+    - A busca de `JSON.parse(` no código de produção não teve ocorrências. Os `detail` são textos fixos por regra, com teste para topologia e referências.
+    - As provas do aceite 1 num clone limpo do HEAD final são registradas no relatório Orca.
+    - Docker, testes de integração, CI hospedada e operações remotas ficaram fora da execução do worker.
+- **Último commit verde (ponto de retomada)** `075db33`, com código e testes provados no worktree. O relatório Orca identifica o HEAD documental provado em clone limpo.
+- **Pendências, riscos e limitações** A V26 depende do bloqueio do pipeline para receber uma árvore. O corpus é uma cópia dos exemplos da especificação e não se atualiza sozinho. A nota 2.1b2, fora dos arquivos desta ordem, ainda descreve o `validateGraphStructure` como a API daquela subetapa. A inspeção e a aprovação do Rodrigo estão pendentes.
+- **Próxima ação recomendada** Inspeção do HEAD da branch pela Opus 5.5 high, conforme a ordem 2.1c.
+- **Estado** Em andamento.

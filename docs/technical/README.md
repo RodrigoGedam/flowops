@@ -8,3 +8,4 @@
 - [2.1a — Leitor iterativo de JSON](2.1a-leitor-json.md)
 - [2.1b1 — Tipos, erros e validação estrutural](2.1b1-validacao-estrutural.md)
 - [2.1b2 — Configurações e literais](2.1b2-configuracoes-e-literais.md)
+- [2.1c — Topologia e referências](2.1c-topologia-e-referencias.md)

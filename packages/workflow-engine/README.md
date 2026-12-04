@@ -30,26 +30,28 @@ if (result.ok) {
 
 Na raiz do workspace, execute `pnpm --filter @flowops/workflow-engine test`. A [nota técnica da 2.1a](../../docs/technical/2.1a-leitor-json.md) detalha a leitura, os erros e as verificações.
 
-## Validação estrutural
+## Validação do grafo
 
-`validateGraphStructure(node, options)` recebe o `JsonNode` de uma leitura bem-sucedida e aplica as fases 1 a 3, incluindo ENG-V01 a V18 e V27 a V29.
+`validateGraph(node, options)` recebe o `JsonNode` de uma leitura bem-sucedida e aplica as cinco fases, de ENG-V01 a V29: documento, limites, nós e conexões, topologia e referências `$steps`. O sucesso cobre as fases 1 a 5, e **só ele autoriza publicar.**
 
 ```ts
-import { readJson, validateGraphStructure } from "@flowops/workflow-engine";
+import { readJson, validateGraph } from "@flowops/workflow-engine";
 
 const text = '{"schemaVersion":1,"nodes":[{"id":"t","type":"manual_trigger","config":{}}],"edges":[]}';
 const parsed = readJson(text, { mode: "document", maxDepth: 38 });
 if (parsed.ok) {
-	const result = validateGraphStructure(parsed.node, { faultInjectionEnabled: false });
+	const result = validateGraph(parsed.node, { faultInjectionEnabled: false });
 	// result.ok discrimina graph e errors.
 }
 ```
 
 - `faultInjectionEnabled` é obrigatório. Os limites `maxNodes`, `maxEdges` e `maxNodeConfigBytes` têm padrão 50, 100 e 8.192, respectivamente. Cada limite exige um inteiro seguro maior ou igual a 1. Limites inválidos lançam `RangeError`.
 - `{ ok: false, errors }` devolve os erros em ordem de regra e de índice, com `ruleId`, `code`, `detail` e os campos de localização aplicáveis (`nodeId`, `edgeId`, `pointer`).
-- `{ ok: true, graph }` devolve um grafo novo com `config` discriminada por `type`. Os literais viram valores JavaScript usuais, com números convertidos para `Number` após a validação exata dos tokens.
+- `{ ok: true, graph }` devolve um grafo novo com `config` discriminada por `type`, com os nós e as conexões na ordem recebida. Os literais viram valores JavaScript usuais, com números convertidos para `Number` após a validação exata dos tokens.
+- A topologia só é verificada sem erro em ENG-V05 a V08 e V10. As referências só são verificadas num grafo sem nenhum outro erro. Por isso, corrigir uma lista de erros pode revelar outra.
+- O tipo do retorno é `GraphStructureResult`.
 
-Publicação e execução exigem o `validateGraph` completo da 2.1c, que verifica a topologia e as referências. [Nota técnica da 2.1b2](../../docs/technical/2.1b2-configuracoes-e-literais.md)
+[Nota técnica da 2.1c](../../docs/technical/2.1c-topologia-e-referencias.md) · [Nota técnica da 2.1b2](../../docs/technical/2.1b2-configuracoes-e-literais.md)
 
 ## Conteúdo do input
 
