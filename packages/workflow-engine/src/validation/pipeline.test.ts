@@ -4,14 +4,26 @@ import { ValidationErrors } from "./errors.js";
 import { runGraphPhases } from "./pipeline.js";
 
 it("uses the defaults independently and accepts positive safe overrides", () => {
-	expect(resolveGraphLimits({})).toEqual({ maxNodes: 50, maxEdges: 100 });
-	expect(resolveGraphLimits({ maxNodes: 1 })).toEqual({
+	const options = { faultInjectionEnabled: true };
+	expect(resolveGraphLimits(options)).toEqual({
+		...options,
+		maxNodes: 50,
+		maxEdges: 100,
+		maxNodeConfigBytes: 8192,
+	});
+	expect(resolveGraphLimits({ ...options, maxNodes: 1 })).toEqual({
+		...options,
 		maxNodes: 1,
 		maxEdges: 100,
+		maxNodeConfigBytes: 8192,
 	});
-	expect(resolveGraphLimits({ maxEdges: Number.MAX_SAFE_INTEGER })).toEqual({
+	expect(
+		resolveGraphLimits({ ...options, maxEdges: Number.MAX_SAFE_INTEGER }),
+	).toEqual({
+		...options,
 		maxNodes: 50,
 		maxEdges: Number.MAX_SAFE_INTEGER,
+		maxNodeConfigBytes: 8192,
 	});
 });
 
@@ -62,11 +74,16 @@ describe("ENG-E02", () => {
 			const structure = vi.fn(
 				(_view: typeof view, errors: ValidationErrors) => {
 					if (failed === 3) errors.add("ENG-V09", { nodeId: "n" }, 0);
-					return build;
+					return view;
 				},
 			);
 
-			const result = runGraphPhases({ document, limits, structure });
+			const result = runGraphPhases({
+				document,
+				limits,
+				structure,
+				buildGraph: build,
+			});
 			expect(document).toHaveBeenCalledOnce();
 			expect(limits).toHaveBeenCalledTimes(failed === 1 ? 0 : 1);
 			expect(structure).toHaveBeenCalledTimes(
@@ -82,4 +99,54 @@ describe("ENG-E02", () => {
 				});
 		},
 	);
+
+	it.each([
+		["ENG-V12", true, false],
+		["ENG-V05", false, false],
+		[undefined, true, true],
+	] as const)(
+		"gates topology and references after %s",
+		(ruleId, checkTopology, checkReferences) => {
+			const graph = { schemaVersion: 1 as const, nodes: [], edges: [] };
+			const structure = { nodes: [], edges: [] };
+			const topology = vi.fn();
+			const references = vi.fn();
+			const result = runGraphPhases({
+				document: () => graph,
+				limits: () => undefined,
+				structure: (_, errors) => {
+					if (ruleId) errors.add(ruleId, { nodeId: "x" });
+					return structure;
+				},
+				topology,
+				references,
+				buildGraph: () => graph,
+			});
+			expect(topology).toHaveBeenCalledTimes(Number(checkTopology));
+			if (checkTopology)
+				expect(topology).toHaveBeenCalledWith(
+					structure,
+					expect.any(ValidationErrors),
+				);
+			expect(references).toHaveBeenCalledTimes(Number(checkReferences));
+			expect(result.ok).toBe(ruleId === undefined);
+		},
+	);
+
+	it("blocks references and success when topology reports an error", () => {
+		const graph = { schemaVersion: 1 as const, nodes: [], edges: [] };
+		const references = vi.fn();
+		const buildGraph = vi.fn(() => graph);
+		const result = runGraphPhases({
+			document: () => graph,
+			limits: () => undefined,
+			structure: () => graph,
+			topology: (_, errors) => errors.add("ENG-V09", { nodeId: "x" }),
+			references,
+			buildGraph,
+		});
+		expect(result.ok).toBe(false);
+		expect(references).not.toHaveBeenCalled();
+		expect(buildGraph).not.toHaveBeenCalled();
+	});
 });

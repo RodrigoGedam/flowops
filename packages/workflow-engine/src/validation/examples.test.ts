@@ -114,7 +114,9 @@ it.each([
 		const read = readJson(source, { mode: "document", maxDepth: 38 });
 		if (!read.ok || read.node.kind !== "object")
 			throw new Error("Expected an object tree");
-		const result = validateGraphStructure(read.node);
+		const result = validateGraphStructure(read.node, {
+			faultInjectionEnabled: true,
+		});
 		if (!result.ok) throw new Error("Expected a structurally valid graph");
 		const { graph } = result;
 		expect(graph.schemaVersion).toBe(1);

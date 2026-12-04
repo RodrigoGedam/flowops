@@ -1,5 +1,6 @@
 export {
 	DEFAULT_MAX_EDGES,
+	DEFAULT_MAX_NODE_CONFIG_BYTES,
 	DEFAULT_MAX_NODES,
 	type GraphStructureOptions,
 } from "./graph/limits.js";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	readJson,
 	validateGraphStructure,
@@ -7,6 +7,11 @@ import {
 	type GraphValidationError,
 	type JsonNode,
 } from "../index.js";
+import { validateDocument } from "./document.js";
+import { ValidationErrors } from "./errors.js";
+import { validateStructure } from "./structure.js";
+
+const options = { faultInjectionEnabled: true };
 
 const trigger = { id: "t", type: "manual_trigger", config: {} };
 const transform = (id: string, value: number) => ({
@@ -37,9 +42,12 @@ function read(text: string): JsonNode {
 
 function validate(
 	input: unknown,
-	options?: GraphStructureOptions,
+	overrides?: Partial<GraphStructureOptions>,
 ): GraphStructureResult {
-	return validateGraphStructure(read(JSON.stringify(input)), options);
+	return validateGraphStructure(read(JSON.stringify(input)), {
+		...options,
+		...overrides,
+	});
 }
 
 type ExpectedError = Omit<GraphValidationError, "detail">;
@@ -86,7 +94,7 @@ describe("graph document", () => {
 			'{"edges":null,"layout":{},"nodes":false,"z~/":0,"2":0,"1":0}',
 		);
 		expectErrors(
-			validateGraphStructure(input),
+			validateGraphStructure(input, options),
 			[
 				"/schemaVersion",
 				"/nodes",
@@ -109,7 +117,7 @@ describe("graph document", () => {
 			const input = read(
 				`{"schemaVersion":${token},"nodes":[${JSON.stringify(trigger)}],"edges":[]}`,
 			);
-			expectErrors(validateGraphStructure(input), [
+			expectErrors(validateGraphStructure(input, options), [
 				{
 					ruleId: "ENG-V02",
 					code: "schema_version_unsupported",
@@ -234,16 +242,78 @@ describe("graph document", () => {
 		(limit) => {
 			const input = read("null");
 			expect(() =>
-				validateGraphStructure(input, { maxNodes: limit }),
+				validateGraphStructure(input, { ...options, maxNodes: limit }),
 			).toThrow(RangeError);
 			expect(() =>
-				validateGraphStructure(input, { maxEdges: limit }),
+				validateGraphStructure(input, { ...options, maxEdges: limit }),
+			).toThrow(RangeError);
+			expect(() =>
+				validateGraphStructure(input, {
+					...options,
+					maxNodeConfigBytes: limit,
+				}),
 			).toThrow(RangeError);
 		},
 	);
+
+	it("requires callers to supply the fault injection policy", () => {
+		expectTypeOf(() => {
+			// @ts-expect-error The application must choose the fault injection policy.
+			return validateGraphStructure(read("null"), {});
+		}).returns.toEqualTypeOf<GraphStructureResult>();
+	});
 });
 
 describe("graph structure", () => {
+	it("retains usable nodes and V06-approved edges with their original indices", () => {
+		const errors = new ValidationErrors();
+		const nodes = [
+			null,
+			trigger,
+			{ id: "m", type: 5 },
+			{ ...stepA, type: "http" },
+		];
+		const document = validateDocument(
+			read(
+				JSON.stringify(
+					graph(nodes, [
+						null,
+						edge("e1", "t", "a"),
+						edge("e2", "a", "ghost"),
+					]),
+				),
+			),
+			errors,
+		);
+		if (!document) throw new Error("Expected a valid graph document");
+		expect(validateStructure(document, errors)).toMatchObject({
+			nodes: [
+				{
+					index: 1,
+					id: "t",
+					rawType: { value: "manual_trigger" },
+					failedRule: undefined,
+				},
+				{
+					index: 2,
+					id: "m",
+					rawType: { value: 5 },
+					failedRule: "ENG-V05",
+				},
+				{
+					index: 3,
+					id: "a",
+					rawType: { value: "http" },
+					failedRule: "ENG-V09",
+				},
+			],
+			edges: [
+				{ index: 1, id: "e1", source: "t", target: "a" },
+				{ index: 2, id: "e2", source: "a", target: "ghost" },
+			],
+		});
+	});
+
 	it("ENG-V05 rejects missing config and retains the usable ID", () => {
 		expectErrors(
 			validate(graph([trigger, { id: "a", type: "transform" }], [edge1])),

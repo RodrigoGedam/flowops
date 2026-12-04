@@ -18,6 +18,10 @@ const RULES = {
 		"edge_node_not_found",
 		"Um extremo da conexão aponta para um nó inexistente.",
 	],
+	"ENG-V12": [
+		"condition_config_invalid",
+		"A configuração da condição é inválida.",
+	],
 } as const;
 
 export type GraphValidationRuleId = keyof typeof RULES;
@@ -43,6 +47,17 @@ export class ValidationErrors {
 
 	get hasErrors(): boolean {
 		return this.entries.length > 0;
+	}
+
+	get blocksTopology(): boolean {
+		return this.entries.some(
+			({ error: { ruleId } }) =>
+				ruleId === "ENG-V05" ||
+				ruleId === "ENG-V06" ||
+				ruleId === "ENG-V07" ||
+				ruleId === "ENG-V08" ||
+				ruleId === "ENG-V10",
+		);
 	}
 
 	add(

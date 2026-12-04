@@ -1,31 +1,48 @@
 import {
 	NODE_TYPES,
+	type GraphEdge,
 	type GraphNodeType,
 	type StructuralGraph,
 } from "../graph/types.js";
-import type { JsonObject } from "../reader/nodes.js";
+import type { JsonNode, JsonObject } from "../reader/nodes.js";
 import type { GraphDocument } from "./document.js";
 import type { ValidationErrors } from "./errors.js";
 import { objectFields, usableId } from "./fields.js";
 
+interface NodeLocation {
+	index: number;
+	id: string;
+	rawType: JsonNode | undefined;
+}
+
+export type StructureNode = NodeLocation &
+	(
+		| { failedRule: undefined; type: GraphNodeType; config: JsonObject }
+		| { failedRule: "ENG-V05" | "ENG-V09"; config: JsonNode | undefined }
+	);
+
+export interface StructureEdge extends GraphEdge {
+	index: number;
+}
+
+export interface Structure {
+	nodes: StructureNode[];
+	edges: StructureEdge[];
+}
+
 export function validateStructure(
 	document: GraphDocument,
 	errors: ValidationErrors,
-): () => StructuralGraph {
+): Structure {
 	const nodeIds = new Set<string>();
 	const edgeIds = new Set<string>();
-	const nodes: [id: string, type: GraphNodeType, config: JsonObject][] = [];
-	const edges: [
-		id: string,
-		source: string,
-		target: string,
-		sourceOutput: string | undefined,
-	][] = [];
+	const nodes: StructureNode[] = [];
+	const edges: StructureEdge[] = [];
 
 	for (const [index, node] of document.nodes.entries()) {
 		const fields = objectFields(node);
 		const nodeId = usableId(fields?.get("id"));
-		const type = fields?.get("type");
+		const rawType = fields?.get("type");
 		const config = fields?.get("config");
 		const pointer = `/nodes/${index}`;
 
@@ -38,7 +55,7 @@ export function validateStructure(
 		if (
 			nodeId === undefined ||
 			fields?.size !== 3 ||
-			type?.kind !== "string" ||
+			rawType?.kind !== "string" ||
 			config?.kind !== "object"
 		) {
 			errors.add(
@@ -46,14 +63,36 @@ export function validateStructure(
 				nodeId ? { nodeId, pointer } : { pointer },
 				index,
 			);
+			if (nodeId !== undefined)
+				nodes.push({
+					index,
+					id: nodeId,
+					rawType,
+					config,
+					failedRule: "ENG-V05",
+				});
 			continue;
 		}
-		const nodeType = NODE_TYPES.find((known) => known === type.value);
+		const nodeType = NODE_TYPES.find((known) => known === rawType.value);
 		if (nodeType === undefined) {
 			errors.add("ENG-V09", { nodeId }, index);
+			nodes.push({
+				index,
+				id: nodeId,
+				rawType,
+				config,
+				failedRule: "ENG-V09",
+			});
 			continue;
 		}
-		nodes.push([nodeId, nodeType, config]);
+		nodes.push({
+			index,
+			id: nodeId,
+			rawType,
+			config,
+			failedRule: undefined,
+			type: nodeType,
+		});
 	}
 
 	for (const [index, edge] of document.edges.entries()) {
@@ -85,17 +124,34 @@ export function validateStructure(
 		}
 		if (!nodeIds.has(source) || !nodeIds.has(target))
 			errors.add("ENG-V10", { edgeId }, index);
-		edges.push([edgeId, source, target, sourceOutput?.value]);
+		edges.push({
+			index,
+			id: edgeId,
+			source,
+			target,
+			...(sourceOutput === undefined
+				? {}
+				: { sourceOutput: sourceOutput.value }),
+		});
 	}
 
-	return () => ({
+	return { nodes, edges };
+}
+
+export function buildStructuralGraph({
+	nodes,
+	edges,
+}: Structure): StructuralGraph {
+	return {
 		schemaVersion: 1,
-		nodes: nodes.map(([id, type, config]) => ({ id, type, config })),
-		edges: edges.map(([id, source, target, sourceOutput]) => ({
+		nodes: nodes
+			.filter((node) => node.failedRule === undefined)
+			.map(({ id, type, config }) => ({ id, type, config })),
+		edges: edges.map(({ id, source, target, sourceOutput }) => ({
 			id,
 			source,
 			target,
 			...(sourceOutput === undefined ? {} : { sourceOutput }),
 		})),
-	});
+	};
 }

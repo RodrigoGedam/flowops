@@ -6,17 +6,17 @@ export type GraphStructureResult =
 	| { ok: false; errors: GraphValidationError[] }
 	| { ok: true; graph: StructuralGraph };
 
-interface GraphPhases<Document> {
+interface GraphPhases<Document, Structure> {
 	document: (errors: ValidationErrors) => Document | undefined;
 	limits: (document: Document, errors: ValidationErrors) => void;
-	structure: (
-		document: Document,
-		errors: ValidationErrors,
-	) => () => StructuralGraph;
+	structure: (document: Document, errors: ValidationErrors) => Structure;
+	topology?: (structure: Structure, errors: ValidationErrors) => void;
+	references?: (structure: Structure, errors: ValidationErrors) => void;
+	buildGraph: (structure: Structure) => StructuralGraph;
 }
 
-export function runGraphPhases<Document>(
-	phases: GraphPhases<Document>,
+export function runGraphPhases<Document, Structure>(
+	phases: GraphPhases<Document, Structure>,
 ): GraphStructureResult {
 	const errors = new ValidationErrors();
 	// As próximas fases precisam das listas tipadas e só devem percorrer grafos dentro dos limites.
@@ -25,9 +25,12 @@ export function runGraphPhases<Document>(
 	phases.limits(document, errors);
 	if (errors.hasErrors) return { ok: false, errors: errors.ordered() };
 
-	// Os defeitos de estrutura podem tornar a topologia indefinida. A 2.1c decide aqui
-	// se pode verificá-la, enquanto a construção do resultado exige todas as regras aplicáveis.
-	const buildGraph = phases.structure(document, errors);
+	// Um tipo desconhecido ainda pode ser alcançável. Referências exigem as fases anteriores válidas.
+	const structure = phases.structure(document, errors);
+	if (phases.topology && !errors.blocksTopology)
+		phases.topology(structure, errors);
+	if (phases.references && !errors.hasErrors)
+		phases.references(structure, errors);
 	if (errors.hasErrors) return { ok: false, errors: errors.ordered() };
-	return { ok: true, graph: buildGraph() };
+	return { ok: true, graph: phases.buildGraph(structure) };
 }
