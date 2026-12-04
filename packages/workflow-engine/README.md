@@ -32,7 +32,7 @@ Na raiz do workspace, execute `pnpm --filter @flowops/workflow-engine test`. A [
 
 ## Validação estrutural
 
-`validateGraphStructure(node, options?)` recebe o `JsonNode` de uma leitura bem-sucedida e aplica ENG-V01 a V10.
+`validateGraphStructure(node, options)` recebe o `JsonNode` de uma leitura bem-sucedida e aplica as fases 1 a 3, incluindo ENG-V01 a V18 e V27 a V29.
 
 ```ts
 import { readJson, validateGraphStructure } from "@flowops/workflow-engine";
@@ -40,13 +40,17 @@ import { readJson, validateGraphStructure } from "@flowops/workflow-engine";
 const text = '{"schemaVersion":1,"nodes":[{"id":"t","type":"manual_trigger","config":{}}],"edges":[]}';
 const parsed = readJson(text, { mode: "document", maxDepth: 38 });
 if (parsed.ok) {
-	const result = validateGraphStructure(parsed.node, { maxNodes: 50, maxEdges: 100 });
+	const result = validateGraphStructure(parsed.node, { faultInjectionEnabled: false });
 	// result.ok discrimina graph e errors.
 }
 ```
 
-- `maxNodes` e `maxEdges` têm padrão 50 e 100, respectivamente. Cada opção exige um inteiro seguro maior ou igual a 1. Opções inválidas lançam `RangeError`.
+- `faultInjectionEnabled` é obrigatório. Os limites `maxNodes`, `maxEdges` e `maxNodeConfigBytes` têm padrão 50, 100 e 8.192, respectivamente. Cada limite exige um inteiro seguro maior ou igual a 1. Limites inválidos lançam `RangeError`.
 - `{ ok: false, errors }` devolve os erros em ordem de regra e de índice, com `ruleId`, `code`, `detail` e os campos de localização aplicáveis (`nodeId`, `edgeId`, `pointer`).
-- `{ ok: true, graph }` devolve o grafo tipado. As listas e os objetos de nós e conexões são novos. Cada `config` referencia o objeto da árvore do leitor e deve ser tratado como somente leitura.
+- `{ ok: true, graph }` devolve um grafo novo com `config` discriminada por `type`. Os literais viram valores JavaScript usuais, com números convertidos para `Number` após a validação exata dos tokens.
 
-O sucesso cobre a estrutura e não autoriza publicação ou execução. A 2.1c expõe o `validateGraph` completo. [Nota técnica da 2.1b1](../../docs/technical/2.1b1-validacao-estrutural.md)
+Publicação e execução exigem o `validateGraph` completo da 2.1c, que verifica a topologia e as referências. [Nota técnica da 2.1b2](../../docs/technical/2.1b2-configuracoes-e-literais.md)
+
+## Conteúdo do input
+
+`checkInputContent(node)` recebe a árvore do input e aplica ENG-P10/P11. Devolve uma lista vazia para um input válido ou um item por regra violada, com `ruleId`, `code` e `pointer`, na ordem P10/P11. O ponteiro identifica a primeira ocorrência em profundidade na ordem do documento. Para uma chave inválida, identifica o objeto que a contém.

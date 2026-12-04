@@ -824,3 +824,29 @@
 - Worker: Codex GPT-6.2 Sol high, observado `gpt-6.2-sol` high. A cota de 5 horas acabou no meio, e a worker retomou depois do reset.
 - Último commit verde: `0c1e601`.
 - Estado: concluído e validado.
+
+## 2.1b2 — Configurações e literais
+
+- **Data** 04/12/2026.
+- **Fase / ID da tarefa** Etapa 2, subetapa 2.1b2.
+- **Branch e commit** `etapa/2.1b2-configuracoes-e-literais`, base `3521842`. Estrutura em `ae1253ef2636eb341539209118b8873ad7062759`, configurações e saídas em `f93ac440a3cac8d5e941e14fce1d5c98cb9a066d`, literais e grafo tipado em `d506d8d6183ad37239a74c272c8e30918538b146`. O quarto commit acrescenta este registro e as notas.
+- **Objetivo e critérios de aceitação** Implementar V11–V18, V27–V29, P10/P11 e os ajustes F1–F3, com as provas do aceite 1 a 9. [Ordem 2.1b2](work-orders/2.1b2.md)
+- **Alterações realizadas** As três primeiras fases devolvem um grafo com configurações tipadas e erros ordenados. P10/P11 usam o mesmo percurso e as mesmas decisões de Unicode e números dos literais. A fase estrutural retém índices e estados para a topologia. A nota da 2.1b1 cobre módulos, dependências, comando de testes, limitações e a regra V06 para extremos inválidos.
+- **Arquivos relevantes** `packages/workflow-engine/src/{graph,input,validation}/`, `packages/workflow-engine/src/index.ts`, o README do motor, as notas e o índice em `docs/technical/` e este handoff.
+- **Decisões e ADRs** ADRs 0006 e 0008. Os valores usam objetos comuns com propriedades próprias criadas por `Object.defineProperty`. V16 conta bytes da serialização compacta. Diante de um ID repetido, V17/V18 usam a primeira origem aprovada em V05/V09 e V07 impede o sucesso.
+- **Documento técnico** [2.1b2 — Configurações e literais](technical/2.1b2-configuracoes-e-literais.md).
+- **Worker e revisor** Codex GPT-6.2 Sol high solicitado e observado no processo como `gpt-6.2-sol` com esforço `high`. Claude Sonnet 5.5 high solicitado como inspetor independente em sessão nova. Execução e observação da inspeção pendentes.
+- **Comandos de validação e resultados reais**
+    - No worktree em `3521842`, `pnpm install --frozen-lockfile` e `bash scripts/check-hygiene.sh history` saíram com `0`.
+    - Os três commits de código passaram em `git add`, `git diff --cached --check`, `index`, `identity`, `message`, `git commit -F`, `history`, `format:check`, `typecheck`, `lint`, `test`, `build`, `db:check` e `pnpm --filter @flowops/workflow-engine test`, com saída `0`. As mensagens começaram por `72 65 66`, `66 65 61` e `66 65 61` em UTF-8 sem BOM. O autoteste da higiene saiu com `0` no primeiro commit.
+    - As suítes gerais tiveram 347, 391 e 426 testes aprovados, respectivamente. Dois testes de SIGTERM real foram pulados no Windows em cada execução. O motor teve 187, 231 e 266 testes aprovados. Os testes antes da implementação saíram com `1` e reprovaram 5, 32 e 31 casos, respectivamente.
+    - As primeiras tentativas também detectaram perda de aspas na chamada do Git Bash (saída `2`), um parâmetro de índice não usado no lint, parênteses inválidos na fixture e o alargamento de tipos na tabela de exemplos (saída `1`). As correções precederam os respectivos commits verdes.
+    - Defeitos propositais desfeitos individualmente sem commit, todos com saída `1`: V28 via `Number` (4), V29 depois das demais checagens (2), V16 sobre o texto original (3), V27 ignorando chaves (2), V12 aceitando `$.order` (2) e P10 apontando a chave (1). Os números entre parênteses são testes reprovados. Após as restaurações, o pacote saiu com `0` e 266 aprovados.
+    - A busca de `JSON.parse(` no código de produção saiu com `1`, sem ocorrências. A revisão dos percursos confirmou pilhas explícitas e mensagens fixas. A suíte cobre a ordem dos erros, os limites, os ponteiros de P10/P11, configurações tipadas e `__proto__` como propriedade própria.
+    - B1 da 2.1a repetido num clone descartável de `d506d8d6183ad37239a74c272c8e30918538b146` no temporário do sistema. `pnpm install --lockfile-only` saiu com `0` para os seis projetos. O lockfile ficou intacto e o importer do motor continuou ausente.
+    - Fora do sandbox, com aprovação no terminal, foram executados Orca, a consulta de modelo e esforço, a instalação e as provas via Git Bash com pnpm standalone, a formatação, o staging, a higiene, os commits locais, as mutações com restauração e os clones locais no temporário do sistema. O relatório Orca registra o hash e as provas do clone do HEAD após o commit documental.
+    - Docker, testes de integração, CI hospedada e operações remotas ficaram fora da execução do worker.
+- **Último commit verde (ponto de retomada)** `d506d8d`, com código e provas no worktree. O relatório Orca identifica o HEAD documental provado em clone limpo.
+- **Pendências, riscos e limitações** O sucesso cobre as fases 1 a 3. A 2.1c verifica a topologia e as referências entre etapas, e a 2.6a trata a ordem de P12 e o HTTP. A inspeção independente e a aprovação do Rodrigo estão pendentes.
+- **Próxima ação recomendada** Inspeção independente do HEAD da branch conforme a ordem 2.1b2.
+- **Estado** Em andamento.

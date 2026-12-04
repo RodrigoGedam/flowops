@@ -7,3 +7,4 @@
 - [1.5b — Esqueleto de API e worker](1.5b-api-e-worker.md)
 - [2.1a — Leitor iterativo de JSON](2.1a-leitor-json.md)
 - [2.1b1 — Tipos, erros e validação estrutural](2.1b1-validacao-estrutural.md)
+- [2.1b2 — Configurações e literais](2.1b2-configuracoes-e-literais.md)
