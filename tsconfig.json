@@ -3,6 +3,7 @@
 	"references": [
 		{ "path": "./packages/database" },
 		{ "path": "./packages/observability" },
+		{ "path": "./packages/workflow-engine" },
 		{ "path": "./apps/api" },
 		{ "path": "./apps/worker" }
 	]
