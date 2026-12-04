@@ -885,7 +885,7 @@
 
 - **Data** 04/12/2026.
 - **Fase / ID da tarefa** Etapa 2, subetapa 2.1c.
-- **Branch e commit** `etapa/2.1c-topologia-e-referencias`, base `36381fb`. Fase 4 em `64514630c427485ea46ef16779f166f6082733e1`, fase 5 e `validateGraph` em `fec597deab892bfda3d6d425578560374dbed189`, achados B2-F1 a F3 em `795c47265d1118fd561dd5a321642c4a5b834b86` e o caso de teste restaurado em `075db33cc149ff85d272179d6297dde345575d48`. O commit seguinte acrescenta este registro e as notas.
+- **Branch e commit** `etapa/2.1c-topologia-e-referencias`, base `36381fb`. Fase 4 em `64514630c427485ea46ef16779f166f6082733e1`, fase 5 e `validateGraph` em `fec597deab892bfda3d6d425578560374dbed189`, achados B2-F1 a F3 em `795c47265d1118fd561dd5a321642c4a5b834b86` e o caso de teste restaurado em `075db33cc149ff85d272179d6297dde345575d48`. O commit `81292d3` acrescenta o registro e as notas, e a correção da rodada 1 está em `b86fde3052f30690a1a2e39298fd7c0b24c4d748`.
 - **Objetivo e critérios de aceitação** Implementar as fases 4 (V19–V25) e 5 (V26), expor o `validateGraph` e resolver B2-F1 a F4, com o aceite 1 a 9. [Ordem 2.1c](work-orders/2.1c.md)
 - **Alterações realizadas** Topologia com Tarjan iterativo, referências `$steps` conferidas na árvore numerada, `validateGraph` exportado e `validateGraphStructure` fora da API pública. Literais de condição restritos às formas reconhecidas pela V12, comentários completados e testes do bloqueio ampliados. O `examples.test.ts` virou o corpus da especificação.
 - **Arquivos relevantes** `packages/workflow-engine/src/validation/`, `src/index.ts`, `src/graph/limits.ts` (um comentário), o README do motor, as notas 2.1b1 e 2.1c, o índice em `docs/technical/` e este handoff.
@@ -895,7 +895,7 @@
     - B2-F2: edição de um comentário em `graph/limits.ts`, fora da tabela de arquivos.
     - A ordem previa 4 commits e a branch tem 5: o extra (`test:`) devolve o caso do G2 com a falha controlada desabilitada, que a reescrita de `examples.test.ts` tinha removido.
 - **Documento técnico** [2.1c — Topologia e referências](technical/2.1c-topologia-e-referencias.md).
-- **Worker e revisor** Claude Sonnet 5.5 high solicitado como worker e observado na linha de comando do processo como `--model claude-sonnet-5-5 --effort high`. Claude Opus 5.5 high solicitado como inspetor em sessão nova, sem editar. Execução e observação da inspeção pendentes.
+- **Worker e revisor** Claude Sonnet 5.5 high solicitado como worker e observado na linha de comando do processo como `--model claude-sonnet-5-5 --effort high`. Claude Opus 5.5 high solicitado como inspetor em sessão nova, sem editar. A inspeção deu APPROVED com 4 achados baixos, conforme informado pelo tech lead (rodada 1, abaixo).
 - **Limitação da revisão** Por decisão do Rodrigo em 04/12/2026 (cota do Codex), a revisão não é de outro provedor: é outro modelo, em outro contexto, do mesmo provedor.
 - **Comandos de validação e resultados reais**
     - No worktree em `36381fb`, `pnpm install --frozen-lockfile` e `bash scripts/check-hygiene.sh history` saíram com `0`.
@@ -913,7 +913,22 @@
     - A busca de `JSON.parse(` no código de produção não teve ocorrências. Os `detail` são textos fixos por regra, com teste para topologia e referências.
     - As provas do aceite 1 num clone limpo do HEAD final são registradas no relatório Orca.
     - Docker, testes de integração, CI hospedada e operações remotas ficaram fora da execução do worker.
-- **Último commit verde (ponto de retomada)** `075db33`, com código e testes provados no worktree. O relatório Orca identifica o HEAD documental provado em clone limpo.
-- **Pendências, riscos e limitações** A V26 depende do bloqueio do pipeline para receber uma árvore. O corpus é uma cópia dos exemplos da especificação e não se atualiza sozinho. A nota 2.1b2, fora dos arquivos desta ordem, ainda descreve o `validateGraphStructure` como a API daquela subetapa. A inspeção e a aprovação do Rodrigo estão pendentes.
-- **Próxima ação recomendada** Inspeção do HEAD da branch pela Opus 5.5 high, conforme a ordem 2.1c.
-- **Estado** Em andamento.
+- **Último commit verde (ponto de retomada)** O HEAD final da branch, o commit `docs: record 2.1c correction round`, que sucede `b86fde3`. O relatório Orca informa o hash e as provas em clone limpo.
+- **Pendências, riscos e limitações** A garantia de que a V26 recebe uma árvore é o bloqueio do pipeline. A proteção contra revisita só assegura que o percurso termina. O corpus é uma cópia dos exemplos da especificação e não se atualiza sozinho. A aprovação do Rodrigo está pendente.
+- **Próxima ação recomendada** Aprovação do Rodrigo. Push e PR ficam com o tech lead, com autorização.
+- **Estado** em andamento.
+
+### 2.1c — Rodada 1 de correção (04/12/2026)
+
+- Origem: decisão do Rodrigo (opção 1) depois da inspeção da Claude Opus 5.5 high, que deu APPROVED com 4 achados baixos. Escopo fechado.
+- Worker: Claude Sonnet 5.5 high. A sessão foi retomada: a linha de comando do processo mostra `--effort high` e não tem `--model`; o ambiente da sessão informa `claude-sonnet-5-5`.
+- Correções, em `b86fde3`:
+    - **B1:** `numberTree` pula um vértice que já tem intervalo, com comentário didático. Um teste chama `validateReferences` direto sobre o grafo do ENG-X05. Sem a proteção, o arquivo de teste saiu com `1`, por falta de memória (código 134 no processo de teste).
+    - **B2:** caso da V20 em que a primeira conexão que entra no gatilho não é a que fecha o ciclo. A lista saiu como pedida: `[V20 t e2, V23 t e4, V24 t e4]`.
+    - **B3:** a comparação por ID do G09 usa o G1 da especificação em `examples.test.ts`. Ela substitui o teste de `topology.test.ts` que usava uma variante.
+    - **B4:** o corpus aceita o par de substitutos e o texto de seis caracteres, escrito no JSON como `"\\u0000"`, como na ENG-V27.
+- Documentação:
+    - a nota 2.1b2 ganhou uma frase sobre a API, exceção à tabela da ordem autorizada pelo Rodrigo;
+    - na nota 2.1c, o parágrafo sobre o bloqueio foi atualizado, porque a B1 o tornou falso. O tech lead autorizou por mensagem no Orca.
+- Resultados no worktree, antes do commit `b86fde3`: `git diff --cached --check`, `format:check`, `lint`, `typecheck`, `test`, `build`, `db:check`, `index`, `identity`, `message`, `git commit -F` e `history` saíram com `0`. `test` teve 564 aprovados e 2 pulados, e o motor, 404 aprovados. Antes disso, o lint saiu com `1` por uma constante que ficou sem uso depois da B3, e ela foi removida.
+- As provas do aceite 1 num clone limpo do HEAD final são registradas no relatório Orca.
