@@ -743,3 +743,26 @@
 - **Pendências, riscos e limitações** Inspeção independente e aprovação do Rodrigo. CI Linux, integração com banco e Docker ficaram fora da execução local. Durante a leitura do script de higiene, a saída da ferramenta exibiu o endereço `noreply` configurado.
 - **Próxima ação recomendada** Inspeção do Claude Sonnet 5.5 high a partir do HEAD da branch, com a ordem 2.1a e as provas do relatório Orca.
 - **Estado** Em andamento.
+
+### 2.1a — Rodada 1 de correção (04/12/2026)
+
+- **Data** 04/12/2026.
+- **Fase / ID da tarefa** Etapa 2, subetapa 2.1a, rodada 1 de até 2.
+- **Branch e commit** `etapa/2.1a-leitor-json`. A sessão começou em `f9799d8`, que emendou a ordem após o handoff anterior. As correções estão em `17374d92394b93a363934f19dbb5c9627f347141`. O commit documental acrescenta este registro.
+- **Objetivo e critérios de aceitação** Resolver R1 (alto), R2 e R3 (baixos) da inspeção, rodar as provas da ordem em clone limpo e substituir o quarto defeito proposital.
+- **Alterações realizadas** O tokenizador preserva escapes de substitutos sem par e de U+0000. As duas entradas públicas validam todos os limites do modo escolhido e lançam `RangeError` para limites inválidos. O corpus inclui oito novas entradas malformadas comparadas com `JSON.parse` e um nome duplicado com substituto sem par escapado.
+- **Arquivos relevantes** `packages/workflow-engine/src/reader/{reader,tokenizer,reader.test}.ts`, o README do pacote, a nota técnica e este handoff.
+- **Decisões e ADRs** Rodrigo aprovou a emenda que aplica ENG-P10, P18 e V27 após a leitura e respeita a precedência de ENG-P22. As opções são validadas antes de processar a entrada, inclusive antes da decodificação de bytes. Permanecem aplicáveis os ADRs 0006 e 0008.
+- **Documento técnico** [2.1a — Leitor iterativo de JSON](technical/2.1a-leitor-json.md).
+- **Worker e revisor** Rodada pedida ao Codex GPT-6.2 Sol high. A inspeção anterior, reportada como Claude Sonnet 5.5 high em sessão nova, retornou REVISE. A sessão do worker não informou metadados independentes de modelo ou esforço observados. Reinspeção pendente.
+- **Comandos de validação e resultados reais**
+    - Pré-condições no worktree: `pnpm install --frozen-lockfile` e `history` com saída `0`.
+    - Com os testes novos e o código anterior, o filtro do pacote saiu com `1`: 22 reprovaram e 101 passaram. Após a correção, saiu com `0`: 123 passaram.
+    - Antes do commit de correção, `git add`, `index`, `identity`, `message` e `format:check` saíram com `0`. A mensagem foi gravada em UTF-8 sem BOM. `git commit -F` e `history` também saíram com `0`. A higiene teve a saída suprimida.
+    - No worktree, `install --frozen-lockfile`, `typecheck`, `lint`, `test`, `build`, `db:check`, o autoteste da higiene e o filtro do pacote saíram com `0`. A suíte geral teve 283 aprovados e 2 pulados de SIGTERM no Windows. O pacote teve 123 aprovados. O relatório Orca registra o commit documental e o resultado da prova final em clone limpo.
+    - Os cinco defeitos propositais saíram com `1` e foram desfeitos sem commit. Nomes sem decodificação reprovaram 4 testes, escalar contado como um nível reprovou 10, texto numérico reconstruído reprovou 5, recusa de substituto sem par reprovou 6 e percurso recursivo reprovou 1 com `RangeError`.
+    - Ajustes durante as provas: a chamada direta a `pnpm.exe` falhou antes dos testes propositais (`ENOENT`, saída `1`). A execução por Git Bash resolveu. A primeira conferência de formatação saiu com `1` e a formatação do teste foi aplicada antes de adicioná-lo ao índice.
+- **Último commit verde (ponto de retomada)** `17374d9`, com a implementação da rodada. O relatório Orca identifica o HEAD documental provado em clone limpo.
+- **Pendências, riscos e limitações** Reinspeção e aprovação do Rodrigo. CI Linux, Docker e integração com banco ficaram fora desta prova local.
+- **Próxima ação recomendada** Reinspeção independente da rodada 1 sobre o HEAD da branch.
+- **Estado** Em andamento.
