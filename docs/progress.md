@@ -257,30 +257,22 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (04/12/2026, após a 2.1b2)
+## Próxima sessão — ponto de retomada (04/12/2026, após a 2.1c)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1 e 2.1b2 estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
-- **Roteamento só com o Claude**, por decisão do Rodrigo em 04/12/2026: a cota do Codex chegou a 99%. A regra vale até o Rodrigo avisar que o Codex voltou. A partir daí, o roteamento do backlog volta na subetapa seguinte, sem trocar de modelo no meio de uma subetapa. Enquanto isso:
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2 e 2.1c estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- **Roteamento só com o Claude**, por decisão do Rodrigo em 04/12/2026, porque a cota do Codex chegou a 99%. Vale até o Rodrigo avisar que o Codex voltou; o roteamento do backlog volta na subetapa seguinte, sem trocar de modelo no meio de uma subetapa. Enquanto isso:
     - o worker do motor é a Claude Sonnet 5.5 high;
-    - a inspeção do código é da Claude Opus 5.5 high, em sessão nova e sem editar, pelo runner `inspect --host claude --builder claude --model claude-opus-5-5 --effort high`;
-    - a revisão das ordens é da Opus 5.5 medium, em sessão nova;
-    - a revisão deixa de ser "pelo outro provedor" (`AGENTS.md` e Definition of Done). É outro modelo, em outro contexto, do mesmo provedor, e cada handoff registra essa limitação;
-    - o `packages/workflow-engine` deixa de ser exclusivo do Codex e passa para o worker Claude da subetapa.
-- Próxima subetapa: **[2.1c — Topologia e referências](specifications/backlog.md)** (M).
-    - Cobre as fases 4 e 5: V19–V26, G08, G09, E02, C04 e X05.
-    - Expõe o `validateGraph` completo.
-    - Testa todos os grafos válidos e inválidos das seções 1 e 2.
-- Próxima ação: o tech lead escreve a ordem `docs/work-orders/2.1c.md`, pede a revisão da Opus medium e a aprovação do Rodrigo, e só então despacha a Sonnet high. A ordem precisa incluir os achados baixos da inspeção da 2.1b2:
-    - **B2-F1:** num `condition` com `all` ou `any`, o `value` da raiz não é literal de cláusula. Hoje sai `[V12, V28]` onde deveria sair só `[V12]` (`validation/literals.ts`). Precisa de teste com a lista exata;
-    - **B2-F2:** completar o porquê dos comentários didáticos de `faultInjectionEnabled` (sem valor padrão, para não escolher em silêncio uma política de segurança), da V29 (que vem primeiro) e de `$steps` (que depende da topologia);
-    - **B2-F3:** o teste do bloqueio da fase 4 precisa cobrir V06, V07, V08 e V10, e mostrar que a V09 não bloqueia;
-    - **B2-F4:** passar para o passado o parágrafo da nota 2.1b1 que diz que a `config` é uma referência à árvore.
+    - a revisão das ordens é da Opus 5.5 medium e a inspeção do código é da Opus 5.5 high, sempre em sessão nova e só com leitura;
+    - a revisão deixa de ser "pelo outro provedor" (`AGENTS.md` e Definition of Done). Cada handoff registra essa limitação;
+    - o runner do claudex-loop recusa a revisão pelo mesmo provedor. O tech lead chama a Opus direto pelo CLI: `claude -p --model claude-opus-5-5 --effort <medium|high> --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" --permission-mode dontAsk --no-session-persistence --output-format json`, com o prompt pela entrada padrão e `--add-dir` para o diff no scratchpad;
+    - o `packages/workflow-engine` passa para o worker Claude da subetapa;
+    - o worker Claude não tem o sandbox do Codex e recebe o brief na primeira tentativa.
+- Próxima subetapa: **[2.2a — Execução das etapas](specifications/backlog.md)** (G). Executa um nó, sem I/O: caminhos, condição, transformação, checagens de saída e `fault_injection` (G04, C01–C15, C17, T01–T09, F02, F07, J15 e V29). Por ser de tamanho G, avalie dividi-la, como a 2.1b.
+- Próxima ação: o tech lead traz as decisões da 2.2a ao Rodrigo, escreve a ordem, pede a revisão da Opus medium e a aprovação, e só então despacha a Sonnet high.
 - API atual do motor:
     - `readJson` e `readJsonBytes` (2.1a);
-    - `validateGraphStructure`, que cobre as fases 1 a 3 e só garante a estrutura (2.1b1 e 2.1b2);
+    - `validateGraph`, que cobre as fases 1 a 5; só o sucesso dele autoriza publicar (2.1c);
     - `checkInputContent`, para P10 e P11 (2.1b2).
-
-    O `validateGraph` completo vem na 2.1c.
 
 - Worker Codex no Orca (lições da 2.1a):
     - **Sandbox:** o sandbox do Codex não acha o pnpm standalone (saída 127) nem escreve nos metadados do worktree (`git add` com saída 128). O Rodrigo autorizou, só no terminal do worker, rodar fora do sandbox o pnpm das provas, o `git add`, os commits locais e o clone de prova. O tech lead não pode conceder essa liberação; ela é do Rodrigo, a cada subetapa.
@@ -915,8 +907,8 @@
     - Docker, testes de integração, CI hospedada e operações remotas ficaram fora da execução do worker.
 - **Último commit verde (ponto de retomada)** O HEAD final da branch, o commit `docs: record 2.1c correction round`, que sucede `b86fde3`. O relatório Orca informa o hash e as provas em clone limpo.
 - **Pendências, riscos e limitações** A garantia de que a V26 recebe uma árvore é o bloqueio do pipeline. A proteção contra revisita só assegura que o percurso termina. O corpus é uma cópia dos exemplos da especificação e não se atualiza sozinho. A aprovação do Rodrigo está pendente.
-- **Próxima ação recomendada** Aprovação do Rodrigo. Push e PR ficam com o tech lead, com autorização.
-- **Estado** em andamento.
+- **Próxima ação recomendada** Ver o ponto de retomada: a 2.2a.
+- **Estado** concluído e validado.
 
 ### 2.1c — Rodada 1 de correção (04/12/2026)
 
@@ -932,3 +924,31 @@
     - na nota 2.1c, o parágrafo sobre o bloqueio foi atualizado, porque a B1 o tornou falso. O tech lead autorizou por mensagem no Orca.
 - Resultados no worktree, antes do commit `b86fde3`: `git diff --cached --check`, `format:check`, `lint`, `typecheck`, `test`, `build`, `db:check`, `index`, `identity`, `message`, `git commit -F` e `history` saíram com `0`. `test` teve 564 aprovados e 2 pulados, e o motor, 404 aprovados. Antes disso, o lint saiu com `1` por uma constante que ficou sem uso depois da B3, e ela foi removida.
 - As provas do aceite 1 num clone limpo do HEAD final são registradas no relatório Orca.
+
+### 2.1c — Inspeção e integração (04/12/2026)
+
+- **Revisão da ordem:** a Opus 5.5 medium, chamada pelo CLI numa sessão nova e só com leitura, revisou em 2 rodadas. A primeira deu REVISE com 9 achados e a segunda deu REVISE com 4 ajustes de texto, todos aplicados. O Rodrigo aprovou a ordem, publicada em `36381fb`.
+- **Decisões do tech lead durante a construção:**
+    - o caso de ciclo `{a, b}` com `a → a` foi testado com `a` como condition e como transform, registrado como desvio da ordem;
+    - foi autorizada a edição só do comentário em `graph/limits.ts`;
+    - foi autorizada a atualização do parágrafo da nota 2.1c que ficou falso depois do B1.
+- **Inspeção:** a Opus 5.5 high, com o modelo observado `claude-opus-5-5`, rodou numa sessão nova, só com leitura, sobre `81292d3`. Deu APPROVED com 4 achados baixos:
+    - B1: o `numberTree` não terminava fora de uma árvore;
+    - B2: faltava um teste da primeira entrada na V20;
+    - B3: o G09 não usava o G1 real;
+    - B4: faltavam no corpus as variantes aceitas da V27.
+
+    O Rodrigo escolheu a opção 1, e a Sonnet corrigiu tudo numa rodada: `b86fde3` e `7176747`. A reinspeção, também da Opus high em sessão nova, deu APPROVED sem achados novos.
+
+- **Provas do tech lead** num clone limpo de **`7176747`**. Saíram com 0:
+    - os 7 passos do CI, com `test` em 564 passados e 2 pulados;
+    - `db:check`, o autoteste da higiene e `history`;
+    - o teste do motor, com 404 passados.
+
+    Nenhum commit tem BOM, e não há `JSON.parse(` em produção.
+
+- **Publicação** autorizada pelo Rodrigo no PR [#9](https://github.com/RodrigoGedam/flowops/pull/9): `verify` passou com 566/566 testes e `integration` com 37/37.
+- **Integração** aprovada pelo Rodrigo: fast-forward da `main` até `7176747`, com `history` e `index` em 0, e push. O PR #9 ficou como merged, e a branch remota e o worktree foram removidos.
+- **Limitação:** a construção e as revisões foram todas do Claude. Não houve revisão de outro provedor.
+- **Último commit verde:** `7176747`.
+- **Estado:** concluído e validado.
