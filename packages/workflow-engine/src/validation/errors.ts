@@ -50,6 +50,22 @@ const RULES = {
 		"unexpected_source_output",
 		"A conexão não admite uma saída nomeada.",
 	],
+	"ENG-V19": [
+		"output_already_connected",
+		"A saída do nó já tem uma conexão.",
+	],
+	"ENG-V20": ["root_missing", "O grafo não tem um nó de início."],
+	"ENG-V21": [
+		"root_not_manual_trigger",
+		"O nó de início deve ser um gatilho manual.",
+	],
+	"ENG-V22": ["multiple_roots", "O grafo tem mais de um gatilho."],
+	"ENG-V23": ["join_not_allowed", "O nó tem mais de uma entrada."],
+	"ENG-V24": ["graph_cycle", "O grafo contém um ciclo."],
+	"ENG-V25": [
+		"unreachable_node",
+		"O nó não é alcançável a partir do gatilho.",
+	],
 	"ENG-V27": [
 		"literal_unicode_invalid",
 		"O literal contém Unicode inválido.",

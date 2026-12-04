@@ -6,7 +6,7 @@ export type GraphStructureResult =
 	| { ok: false; errors: GraphValidationError[] }
 	| { ok: true; graph: StructuralGraph };
 
-interface GraphPhases<Document, Structure> {
+export interface GraphPhases<Document, Structure> {
 	document: (errors: ValidationErrors) => Document | undefined;
 	limits: (document: Document, errors: ValidationErrors) => void;
 	structure: (document: Document, errors: ValidationErrors) => Structure;
