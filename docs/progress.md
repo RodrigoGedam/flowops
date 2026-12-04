@@ -257,34 +257,30 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (02/12/2026)
+## Próxima sessão — ponto de retomada (04/12/2026)
 
-- Estado: a etapa 0 e a etapa 1 inteira (subetapas 1.1 a 1.5b) estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
-- A etapa 1 termina na 1.5; o backlog não tem 1.6. A próxima subetapa é a **[2.1a — Leitor iterativo de JSON](specifications/backlog.md)** (M), a primeira da etapa 2.
-- Próxima ação: o tech lead escreve a ordem `docs/work-orders/2.1a.md` e a apresenta ao Rodrigo para aprovação. Nada é despachado antes disso.
-- Insumos da ordem 2.1a:
-    - backlog, item 2.1a: leitor de tokens sem recursão, com profundidade, membro repetido e texto dos números, em `packages/workflow-engine/src/reader/` (tokenizador, leitor e erros) e testes;
-    - regras ENG-L01 a L04, P14 e P20 do [`engine.md`](specifications/engine.md), e o [ADR 0006](adr/0006-leitor-de-json-proprio-e-armazenamento.md);
-    - aceite do backlog:
-        - `{"n":}` rejeitado;
-        - membro repetido com escape detectado;
-        - 200.000 níveis recusados sem estouro de pilha;
-        - limites 32 e 38 testados nos dois lados;
-        - token numérico preservado;
-        - prova com `pnpm --filter @flowops/workflow-engine test` e a base.
-- Decisões a levar ao Rodrigo:
-    1. confirmar o roteamento com `/claudex-route`. O backlog prevê GPT-6.2 Sol high como worker e Sonnet 5.5 high como inspetor. É a primeira subetapa do motor com o Codex como worker: `packages/workflow-engine` fica só dele até o fim;
-    2. se o pacote `@flowops/workflow-engine` nasce nesta subetapa, com que estrutura mínima (sem scaffolding vazio);
-    3. a API pública do leitor (entrada `string` ou `Buffer`, UTF-8 estrito, formato do erro e `pointer`) e como ela atende os erros da 2.6a sem antecipá-la;
-    4. o tamanho máximo do documento e quem o impõe, se o `engine.md` não deixar isso claro para esta subetapa.
-- Backlog baixo pendente, para uma ordem futura:
-    - FLOW-15A-04, 15, 16 e 17 (banco);
+- Estado: as etapas 0 e 1 e a subetapa 2.1a estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- Próxima subetapa: **[2.1b — Tipos e validação estrutural](specifications/backlog.md)** (G). Ela cobre os tipos do grafo, os limites, o formato dos erros, as fases 1 a 3 da validação e as checagens puras do input.
+    - Regras ENG: G01–G07, L04, E01, E02, V01–V18, V27–V29, C01, C16, P05, P08, P10 e P11.
+    - Aceite: cada exemplo de V01–V18 e V27–V29 vira teste com a lista `errors[]` exata, e `layout` ou `position` dentro do grafo é recusado.
+    - Roteamento previsto: GPT-6.2 Sol high como worker e Sonnet 5.5 high como inspetora. O `packages/workflow-engine` continua só do Codex até a 2.2b.
+- Próxima ação: o tech lead roda o `/claudex-route`, leva as decisões ao Rodrigo, escreve a ordem `docs/work-orders/2.1b.md`, pede a revisão do Codex e pede a aprovação. A subetapa é G, então vale avaliar a divisão pelo critério das subetapas G.
+- Insumo da 2.1a: o leitor devolve uma árvore tipada, com `start`/`end` em cada nó, o texto de cada número e erros com escopo `document`/`member`. O escape sem par e o U+0000 passam pelo leitor, e a recusa é da validação (P10, V27), já na 2.1b.
+- Worker Codex no Orca (lições da 2.1a):
+    - **Sandbox:** o sandbox do Codex não acha o pnpm standalone (saída 127) nem escreve nos metadados do worktree (`git add` com saída 128). O Rodrigo autorizou, só no terminal do worker, rodar fora do sandbox o pnpm das provas, o `git add`, os commits locais e o clone de prova. O tech lead não pode conceder essa liberação; ela é do Rodrigo, a cada subetapa.
+    - **Hooks:** um terminal novo do Codex pode parar na tela "Hooks need review". O Rodrigo confiou nos hooks abrindo o `codex` uma vez no worktree. Se a tela voltar, peça ao Rodrigo antes de despachar.
+    - **Despacho:** `worker-start --retry-of` reabriu o Codex na pasta principal, com outro modelo. Despache sempre com `--worktree`, `--model` e `--effort` explícitos, e confira o rodapé do terminal (pasta e modelo). Se a tarefa não for entregue (`turn_start_unobserved` com o prompt vazio), mande-a com `orchestration send`.
+    - **Coordenação:** depois de uma sessão nova do tech lead, rode `orca orchestration run-use --id run_46a9dfc0c084` antes de despachar.
+- Backlog baixo pendente:
+    - FLOW-15A-04 e 15 a 17 (banco);
     - FLOW-15B-12 a 16 (API);
+    - 2.1a-B1, para conferir na 2.1b: o importer do `packages/workflow-engine` no lockfile;
     - R2-04 e R2-05 (para a 2.3a).
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
     - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
-    - a memória é curta (12 GB): rode as provas em primeiro plano. Uma espera do Orca em segundo plano pode ser encerrada por falta de memória; nesse caso, o aviso do Orca chega na sessão mesmo assim.
+    - a memória é curta: rode as provas em primeiro plano;
+    - um clone sob `node_modules` gera caminhos longos demais para apagar; remova com `rd /s /q \\?\<caminho>`.
 - Integração: fast-forward local e push autorizado, nunca o botão de merge do GitHub. A branch remota é apagada depois da integração.
 - Limites: no máximo 2 rodadas de correção por worker; uma rodada extra só por decisão do Rodrigo. Nas rodadas finais, o escopo fica fechado: um achado novo só reabre a correção se for alto.
 
@@ -766,3 +762,22 @@
 - **Pendências, riscos e limitações** Reinspeção e aprovação do Rodrigo. CI Linux, Docker e integração com banco ficaram fora desta prova local.
 - **Próxima ação recomendada** Reinspeção independente da rodada 1 sobre o HEAD da branch.
 - **Estado** Em andamento.
+
+### 2.1a — Reinspeção e integração (04/12/2026)
+
+- Emenda da ordem: a inspeção (Sonnet 5.5 high) achou o R1 (alto). A ordem mandava recusar o escape de substituto sem par, o que conflitava com ENG-P10, P18 e V27. O Rodrigo decidiu seguir o `engine.md`, e o tech lead emendou a ordem em `f9799d8`.
+- Prova do tech lead (Claude Opus 5.5), num clone limpo de `0561b17`. Tudo saiu com 0:
+    - os 7 passos do CI (`test` com 283 passados e 2 pulados), `db:check`, o autoteste da higiene e `history`;
+    - `pnpm --filter @flowops/workflow-engine test`, com 123 passados.
+
+    Nenhum commit tem BOM.
+
+- Reinspeção (Sonnet 5.5 high, observado `claude-sonnet-5-5`, sessão nova, escopo fechado): APPROVED. R1, R2 e R3 estão resolvidos, e a emenda está coerente.
+- Backlog, todos baixos:
+    - 2.1a-B1: o `pnpm-lock.yaml` não lista o importer do `packages/workflow-engine`. Conferir na 2.1b se um install sem lockfile congelado o acrescenta;
+    - 2.1a-B2: uma sobra de clone de prova em `node_modules` do worktree, removida com o worktree.
+- Publicação autorizada pelo Rodrigo: PR [#6](https://github.com/RodrigoGedam/flowops/pull/6). Os jobs `verify` (285/285) e `integration` (37/37) passaram.
+- Integração aprovada pelo Rodrigo: fast-forward da `main` até `0561b17`, `history` e `index` com 0, e push. O PR #6 ficou merged, e a branch remota e o worktree foram removidos.
+- Worker: Codex GPT-6.2 Sol high, pedido; o modelo observado não aparece nos metadados do Orca. O Rodrigo autorizou, no terminal do worker, rodar fora do sandbox o pnpm das provas, o `git add`, os commits e o clone de prova.
+- Último commit verde: `0561b17`.
+- Estado: concluído e validado.
