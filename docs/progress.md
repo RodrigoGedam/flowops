@@ -721,3 +721,25 @@
 - Integração aprovada pelo Rodrigo: fast-forward da `main` até `8a5b47a`, `history` e `index` com 0, e push da `main`. O PR #5 ficou merged, e a branch remota e o worktree foram removidos.
 - Último commit verde: `8a5b47a`.
 - Estado: concluído e validado.
+
+## 2.1a — Leitor iterativo de JSON
+
+- **Data** 04/12/2026.
+- **Fase / ID da tarefa** Etapa 2, subetapa 2.1a.
+- **Branch e commit** `etapa/2.1a-leitor-json`, base `7ef8a74` (`main`). Código em `b248d8a68048121433cf88a191a15b9df6a784de`. O commit documental introduz este registro.
+- **Objetivo e critérios de aceitação** Leitor sem recursão, com limite de profundidade, recusa de membros repetidos, preservação dos tokens numéricos e recortes exatos. Provas conforme a [ordem 2.1a](work-orders/2.1a.md), incluindo comparação com `JSON.parse`, cinco defeitos propositais e clone limpo.
+- **Alterações realizadas** Pacote `@flowops/workflow-engine` com leitor de texto e bytes, árvore tipada, erros discriminados e 98 testes. A regeneração por `pnpm install --lockfile-only --offline` saiu com `0` e preservou o lockfile porque o importador do novo pacote está vazio.
+- **Arquivos relevantes** `packages/workflow-engine/`, `tsconfig.json`, `docs/technical/2.1a-leitor-json.md`, `docs/technical/README.md` e este handoff.
+- **Decisões e ADRs** Resultado discriminado, limites do envelope por `ReadonlyMap`, árvore com intervalos UTF-16 e decodificação estrita de todos os bytes antes da leitura. Aplicados os ADRs 0006 e 0008.
+- **Documento técnico** [2.1a — Leitor iterativo de JSON](technical/2.1a-leitor-json.md).
+- **Worker e revisor** Worker Codex GPT-6.2 Sol high solicitado. Os metadados consultados no Orca não informaram o modelo e o esforço observados. Inspeção Claude Sonnet 5.5 high solicitada, execução e observação pendentes.
+- **Comandos de validação e resultados reais**
+    - As pré-condições `pnpm install --frozen-lockfile` e `history` saíram com `0` no worktree. A primeira execução do pnpm retornou `127` por acesso ao executável no sandbox. O `git add` no sandbox retornou `128` por acesso ao índice compartilhado do worktree. Rodrigo autorizou as repetições fora do sandbox.
+    - Antes do commit de código, `index`, `identity`, `message` e `format:check` saíram com `0`. Os primeiros bytes da mensagem foram `66 65 61`, sem BOM. `git commit -F` e `history` também saíram com `0`.
+    - No worktree e no clone limpo de `b248d8a68048121433cf88a191a15b9df6a784de`, `lint`, `typecheck`, `test`, `build`, `db:check` e `pnpm --filter @flowops/workflow-engine test` saíram com `0`. A suíte geral teve 258 aprovados e 2 pulados de SIGTERM no Windows. O pacote teve 98 aprovados. No clone, `install --frozen-lockfile`, `index`, `format:check`, o autoteste da higiene e `history` também saíram com `0`.
+    - Os cinco defeitos propositais saíram com `1`. Nomes sem decodificação e escalar contado como um nível reprovaram 2 testes cada. Texto numérico reconstruído e substituto sem par aceito reprovaram 5 cada. O percurso recursivo reprovou 1 com `RangeError`. As cinco alterações foram desfeitas antes do commit.
+    - Uma tentativa de iniciar o script de prova pelo PowerShell saiu com `2` antes de clonar por causa das aspas. Na tentativa seguinte, com clone sob `node_modules`, `lint` antes da emissão de tipos saiu com `1`. `typecheck` e a repetição de `lint` saíram com `0`. `test` saiu com `1` ao transformar decorators em dois arquivos da API. A prova válida rodou em diretório temporário independente, com `typecheck` antes de `lint`.
+- **Último commit verde (ponto de retomada)** `b248d8a` é o commit de código verificado. A prova do HEAD com este handoff é registrada no relatório Orca.
+- **Pendências, riscos e limitações** Inspeção independente e aprovação do Rodrigo. CI Linux, integração com banco e Docker ficaram fora da execução local. Durante a leitura do script de higiene, a saída da ferramenta exibiu o endereço `noreply` configurado.
+- **Próxima ação recomendada** Inspeção do Claude Sonnet 5.5 high a partir do HEAD da branch, com a ordem 2.1a e as provas do relatório Orca.
+- **Estado** Em andamento.

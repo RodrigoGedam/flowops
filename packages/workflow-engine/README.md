@@ -1,0 +1,27 @@
+# Leitor de JSON do FlowOps
+
+`@flowops/workflow-engine` lê JSON externo antes das validações de negócio. `readJson` recebe texto e `readJsonBytes` recebe um `Uint8Array` que o leitor decodifica como UTF-8 estrito. As duas funções devolvem um `JsonReadResult` com a árvore (`ok: true`) ou o primeiro erro (`ok: false`).
+
+```ts
+import { readJson } from "@flowops/workflow-engine";
+
+const text = ' { "graph": { "value": 1.50 }, "layout": {} } ';
+const result = readJson(text, {
+	mode: "envelope",
+	defaultMaxDepth: 38,
+	memberLimits: new Map([["layout", 32]]),
+});
+
+if (result.ok) {
+	const { start, end } = result.node;
+	const original = text.slice(start, end); // Mantém o token 1.50.
+}
+```
+
+- Em modo `document`, `maxDepth` vale para o documento inteiro. Um escalar tem profundidade zero. Cada objeto ou array acrescenta um nível.
+- Em modo `envelope`, cada membro do objeto raiz tem a própria contagem. `memberLimits` pode definir limites por nome decodificado. `defaultMaxDepth` vale para nomes sem limite próprio e para documentos cuja raiz é um array ou escalar. Use limites inteiros a partir de zero.
+- Objetos guardam `members` na ordem do texto. Cada membro tem `name` decodificado e `value` como nó. Arrays guardam `items`. Um nó numérico guarda `text` com o token exato e `value` com sua conversão para `Number`.
+- `start` e `end` são índices UTF-16 na string original, com `end` exclusivo. Para trabalhar com recortes, mantenha também a string passada a `readJson`.
+- `malformed` pode informar `position`. `too_deep` e `duplicate_member` informam o escopo `document` ou `member`. O `pointer` de um duplicado é relativo à raiz do escopo e segue o RFC 6901.
+
+Na raiz do workspace, execute `pnpm --filter @flowops/workflow-engine test`. A [nota técnica da 2.1a](../../docs/technical/2.1a-leitor-json.md) detalha a leitura, os erros e as verificações.
