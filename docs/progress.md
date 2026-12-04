@@ -257,24 +257,26 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (04/12/2026)
+## Próxima sessão — ponto de retomada (04/12/2026, após a 2.1b1)
 
-- Estado: as etapas 0 e 1 e a subetapa 2.1a estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
-- Próxima subetapa: **[2.1b — Tipos e validação estrutural](specifications/backlog.md)** (G). Ela cobre os tipos do grafo, os limites, o formato dos erros, as fases 1 a 3 da validação e as checagens puras do input.
-    - Regras ENG: G01–G07, L04, E01, E02, V01–V18, V27–V29, C01, C16, P05, P08, P10 e P11.
-    - Aceite: cada exemplo de V01–V18 e V27–V29 vira teste com a lista `errors[]` exata, e `layout` ou `position` dentro do grafo é recusado.
-    - Roteamento previsto: GPT-6.2 Sol high como worker e Sonnet 5.5 high como inspetora. O `packages/workflow-engine` continua só do Codex até a 2.2b.
-- Próxima ação: o tech lead roda o `/claudex-route`, leva as decisões ao Rodrigo, escreve a ordem `docs/work-orders/2.1b.md`, pede a revisão do Codex e pede a aprovação. A subetapa é G, então vale avaliar a divisão pelo critério das subetapas G.
-- Insumo da 2.1a: o leitor devolve uma árvore tipada, com `start`/`end` em cada nó, o texto de cada número e erros com escopo `document`/`member`. O escape sem par e o U+0000 passam pelo leitor, e a recusa é da validação (P10, V27), já na 2.1b.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a e 2.1b1 estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- A 2.1b (G) foi dividida em 04/12/2026, com a aprovação do Rodrigo:
+    - [2.1b1 — Tipos, erros e validação estrutural](work-orders/2.1b1.md): integrada;
+    - **2.1b2 — Configurações e literais**: é a próxima. Cobre V11–V18 e V27–V29, G04–G07, C01, C16, L04, P10 e P11 (as checagens puras do input) e a opção `faultInjectionEnabled` (V15).
+- Próxima ação: o tech lead escreve a ordem `docs/work-orders/2.1b2.md`, pede a revisão do Codex e a aprovação do Rodrigo, e então despacha o Codex Sol high (inspeção pela Sonnet high). A ordem precisa incluir os achados baixos da 2.1b1:
+    - **F1:** a fase 3 (`structure.ts`) descarta o nó reprovado em V09 e não guarda os índices originais. A 2.1b2 ajusta o retorno da fase 3 para entregar os nós com ID utilizável (índice, `id`, `type` bruto, `config` e o estado em V05/V09) e as conexões aprovadas em V06 com o índice. A 2.1c vai precisar disso para a V25 (exemplo da E02: `[V09 x, V25 x]`). Também revisa a condição de parada do pipeline: hoje qualquer erro da fase 3 encerra, mas só V05–V08 e V10 devem impedir as fases 4 e 5;
+    - **F2:** completar a nota técnica da 2.1b1 com os módulos, a direção das dependências, o comando de teste e as limitações (plano §9);
+    - **F3** (decisão do tech lead, 04/12/2026): `source` ou `target` fora de `^[A-Za-z0-9_-]{1,64}$` é V06, e a conexão não passa pela V10. Isso é coerente com a G02 e deve ser registrado na nota.
+- API atual do motor: `readJson`/`readJsonBytes` (2.1a) e `validateGraphStructure` (2.1b1). O sucesso desta última é só estrutural; o `validateGraph` completo vem na 2.1c.
 - Worker Codex no Orca (lições da 2.1a):
     - **Sandbox:** o sandbox do Codex não acha o pnpm standalone (saída 127) nem escreve nos metadados do worktree (`git add` com saída 128). O Rodrigo autorizou, só no terminal do worker, rodar fora do sandbox o pnpm das provas, o `git add`, os commits locais e o clone de prova. O tech lead não pode conceder essa liberação; ela é do Rodrigo, a cada subetapa.
     - **Hooks:** um terminal novo do Codex pode parar na tela "Hooks need review". O Rodrigo confiou nos hooks abrindo o `codex` uma vez no worktree. Se a tela voltar, peça ao Rodrigo antes de despachar.
+    - **Cota:** a janela de 5 horas do Codex Plus acabou no meio da 2.1b1. A worker retomou sozinha depois do reset, sem perder o estado. Confira a cota no rodapé do terminal antes de despachar.
     - **Despacho:** `worker-start --retry-of` reabriu o Codex na pasta principal, com outro modelo. Despache sempre com `--worktree`, `--model` e `--effort` explícitos, e confira o rodapé do terminal (pasta e modelo). Se a tarefa não for entregue (`turn_start_unobserved` com o prompt vazio), mande-a com `orchestration send`.
     - **Coordenação:** depois de uma sessão nova do tech lead, rode `orca orchestration run-use --id run_46a9dfc0c084` antes de despachar.
 - Backlog baixo pendente:
     - FLOW-15A-04 e 15 a 17 (banco);
     - FLOW-15B-12 a 16 (API);
-    - 2.1a-B1, para conferir na 2.1b: o importer do `packages/workflow-engine` no lockfile;
     - R2-04 e R2-05 (para a 2.3a).
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
@@ -806,3 +808,19 @@
 - **Pendências, riscos e limitações** A inspeção independente e a aprovação do Rodrigo estão pendentes. O sucesso de `validateGraphStructure` cobre V01–V10 e não autoriza publicar ou executar. O chamador precisa tratar a árvore compartilhada de `config` como somente leitura.
 - **Próxima ação recomendada** Inspeção independente no HEAD da branch segundo a ordem 2.1b1.
 - **Estado** Em andamento.
+
+### 2.1b1 — Inspeção e integração (04/12/2026)
+
+- Prova do tech lead (Claude Opus 5.5), num clone limpo de `0c1e601`. Tudo saiu com 0:
+    - os 7 passos do CI (`test` com 341 passados e 2 pulados), `db:check`, o autoteste da higiene e `history`;
+    - `pnpm --filter @flowops/workflow-engine test`, com 181 passados.
+
+    Nenhum commit tem BOM, e não há `JSON.parse(` em produção.
+
+- Inspeção (Sonnet 5.5 high, observado `claude-sonnet-5-5`, sessão nova): APPROVED na primeira rodada, sem correção. Os 3 achados baixos (F1 a F3) vão para a ordem da 2.1b2, conforme o ponto de retomada.
+- B1 da 2.1a: o `pnpm install --lockfile-only` não acrescentou o importer, e o lockfile ficou inalterado. Item fechado.
+- Publicação autorizada pelo Rodrigo: PR [#7](https://github.com/RodrigoGedam/flowops/pull/7). Os jobs `verify` (343/343) e `integration` (37/37) passaram.
+- Integração aprovada pelo Rodrigo: fast-forward da `main` até `0c1e601`, `history` e `index` com 0, e push. O PR #7 ficou merged, e a branch remota e o worktree foram removidos.
+- Worker: Codex GPT-6.2 Sol high, observado `gpt-6.2-sol` high. A cota de 5 horas acabou no meio, e a worker retomou depois do reset.
+- Último commit verde: `0c1e601`.
+- Estado: concluído e validado.
