@@ -18,9 +18,37 @@ const RULES = {
 		"edge_node_not_found",
 		"Um extremo da conexão aponta para um nó inexistente.",
 	],
+	"ENG-V11": [
+		"trigger_config_invalid",
+		"A configuração do gatilho deve ser vazia.",
+	],
 	"ENG-V12": [
 		"condition_config_invalid",
 		"A configuração da condição é inválida.",
+	],
+	"ENG-V13": [
+		"transform_config_invalid",
+		"A configuração da transformação é inválida.",
+	],
+	"ENG-V14": [
+		"fault_injection_config_invalid",
+		"A configuração de falha controlada é inválida.",
+	],
+	"ENG-V15": [
+		"fault_injection_disabled",
+		"A falha controlada está desabilitada.",
+	],
+	"ENG-V16": [
+		"node_config_too_large",
+		"A configuração excede o limite de tamanho.",
+	],
+	"ENG-V17": [
+		"condition_output_invalid",
+		"A conexão da condição exige uma saída válida.",
+	],
+	"ENG-V18": [
+		"unexpected_source_output",
+		"A conexão não admite uma saída nomeada.",
 	],
 } as const;
 

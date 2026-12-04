@@ -3,8 +3,10 @@ import {
 	type GraphStructureOptions,
 } from "../graph/limits.js";
 import type { JsonNode } from "../reader/nodes.js";
+import { validateConfigurations } from "./configuration.js";
 import { validateDocument, validateLimits } from "./document.js";
 import { runGraphPhases, type GraphStructureResult } from "./pipeline.js";
+import { validateSourceOutputs } from "./source-output.js";
 import { buildStructuralGraph, validateStructure } from "./structure.js";
 
 export function validateGraphStructure(
@@ -16,7 +18,12 @@ export function validateGraphStructure(
 	return runGraphPhases({
 		document: (errors) => validateDocument(root, errors),
 		limits: (document, errors) => validateLimits(document, limits, errors),
-		structure: validateStructure,
+		structure: (document, errors) => {
+			const structure = validateStructure(document, errors);
+			validateConfigurations(structure, limits, errors);
+			validateSourceOutputs(structure, errors);
+			return structure;
+		},
 		buildGraph: buildStructuralGraph,
 	});
 }

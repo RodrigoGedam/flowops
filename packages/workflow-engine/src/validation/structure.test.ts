@@ -410,11 +410,15 @@ describe("graph structure", () => {
 		},
 	);
 
-	it("leaves string sourceOutput values for V17 and V18", () => {
+	it("lets V18 reject a sourceOutput string admitted by V06", () => {
 		const connection = { ...edge1, sourceOutput: "future-check" };
-		const result = validate(graph([trigger, stepA], [connection]));
-		if (!result.ok) throw new Error("Expected a structurally valid graph");
-		expect(result.graph.edges).toStrictEqual([connection]);
+		expectErrors(validate(graph([trigger, stepA], [connection])), [
+			{
+				ruleId: "ENG-V18",
+				code: "unexpected_source_output",
+				edgeId: "e1",
+			},
+		]);
 	});
 
 	it("ENG-V07 reports each duplicate node after the first occurrence", () => {
