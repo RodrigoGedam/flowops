@@ -3,6 +3,13 @@ export {
 	type ConditionResult,
 } from "./execution/condition.js";
 export {
+	executeStep,
+	isRetryableStepError,
+	type ExecuteStepContext,
+	type ExecuteStepResult,
+	type StepErrorCode,
+} from "./execution/execute-step.js";
+export {
 	resolvePath,
 	type PathContext,
 	type PathResolution,

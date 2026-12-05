@@ -8,10 +8,10 @@ import {
 const MAX_OUTPUT_DEPTH = 32;
 const MAX_OUTPUT_BYTES = 65_536;
 
-export type OutputErrorCode =
+type OutputErrorCode =
 	"output_too_deep" | "output_too_large" | "output_unicode_invalid";
 
-type OutputResult =
+export type OutputResult =
 	| { status: "succeeded"; output: JsonValue }
 	| { status: "failed"; code: OutputErrorCode };
 
