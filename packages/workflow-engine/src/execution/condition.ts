@@ -1,9 +1,7 @@
 import type { ConditionClause, ConditionConfig } from "../graph/types.js";
 import { resolvePath, type PathContext } from "./path.js";
 
-export interface ConditionResult {
-	result: boolean;
-}
+export type ConditionResult = { result: boolean };
 
 function evaluateClause(
 	clause: ConditionClause,
@@ -16,7 +14,8 @@ function evaluateClause(
 	if (!resolved.present) return false;
 
 	const left = resolved.value;
-	// A comparação estrita mantém tipos distintos, mesmo quando sua grafia coincide.
+	// Com conversão de tipos, o texto "50001" seria igual ao número 50001
+	// e a condição poderia escolher outro ramo sem aviso.
 	switch (operator) {
 		case "==":
 			return left === value;

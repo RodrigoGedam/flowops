@@ -40,7 +40,8 @@ export function resolvePath(
 				return { present: false };
 			value = value[index];
 		} else {
-			// Uma chave do input só pode ler dados próprios, sem alcançar o protótipo.
+			// O segmento vem do caminho escrito no grafo. Sem Object.hasOwn, constructor ou
+			// __proto__ poderiam alcançar o protótipo e expor objetos internos do runtime como dados.
 			if (!Object.hasOwn(value, segment)) return { present: false };
 			value = value[segment];
 		}

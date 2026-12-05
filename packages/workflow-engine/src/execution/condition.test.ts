@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	evaluateCondition,
+	resolvePath,
 	type ConditionClause,
 	type ConditionOperator,
 	type JsonScalarValue,
@@ -69,6 +70,25 @@ describe("evaluateCondition", () => {
 		});
 	});
 
+	describe.each<[ConditionOperator, number]>([
+		[">", -1],
+		[">=", 0],
+		["<", 6],
+		["<=", 5],
+	])("numeric comparison %s", (operator, value) => {
+		it.each<[JsonValue]>([[null], ["5"], [true], [[1]], [{}]])(
+			"rejects %j",
+			(left) => {
+				expect(
+					evaluateCondition(
+						{ path: "left", operator, value },
+						{ ...context, input: { left } },
+					),
+				).toEqual({ result: false });
+			},
+		);
+	});
+
 	it.each([">", ">=", "<="] as const)(
 		"returns false for %s on an absent path",
 		(operator) => {
@@ -126,6 +146,15 @@ describe("evaluateCondition", () => {
 			).toEqual({ result });
 		},
 	);
+
+	it("stores the condition result as a JSON step output", () => {
+		const stepOutputs = new Map<string, JsonValue>();
+		stepOutputs.set("c", evaluateCondition(aboveThreshold, context));
+		expect(resolvePath("$steps.c.result", { input, stepOutputs })).toEqual({
+			present: true,
+			value: true,
+		});
+	});
 
 	it("reads previous step outputs", () => {
 		expect(
