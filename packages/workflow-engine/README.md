@@ -86,3 +86,35 @@ evaluateCondition(
 Os caminhos leem propriedades próprias e índices decimais de array sem zero à esquerda. `exists` testa presença. Um caminho ausente só dá `true` com o operador `exists` e `value: false`. O operador `!=` exige um valor presente.
 
 [Nota técnica da 2.2a1](../../docs/technical/2.2a1-caminhos-e-condicao.md)
+
+## Execução de uma etapa
+
+`executeStep(context)` executa um `GraphNode` com o input original e as saídas dos ancestrais. `attempt` recebe o contador persistido como inteiro seguro a partir de 1. Um valor inválido lança `RangeError`.
+
+```ts
+import { executeStep } from "@flowops/workflow-engine";
+
+const result = executeStep({
+	node: {
+		id: "set_priority",
+		type: "transform",
+		config: {
+			mapping: {
+				orderId: { path: "order.id" },
+				priority: { value: "high" },
+			},
+		},
+	},
+	input: { order: { id: "ord_001" } },
+	stepOutputs: new Map(),
+	attempt: 1,
+	faultInjectionEnabled: false,
+});
+// { status: "succeeded", output: { orderId: "ord_001", priority: "high" } }
+```
+
+- O sucesso devolve `{ status: "succeeded", output }` com uma cópia profunda. A saída passa pelos limites de profundidade 32, tamanho compacto de 65.536 bytes UTF-8 e validade Unicode, nessa ordem.
+- A falha devolve `{ status: "failed", code }`. As checagens da saída usam `output_too_deep`, `output_too_large` e `output_unicode_invalid`. A falha controlada usa `fault_injected` ou `fault_injection_disabled`. Só `transform_path_missing` inclui `field` e `path`, ambos da configuração do nó.
+- `isRetryableStepError(code)` retorna `true` somente para `fault_injected`. A API também exporta os tipos `ExecuteStepContext`, `ExecuteStepResult` e `StepErrorCode`.
+
+[Nota técnica da 2.2a2](../../docs/technical/2.2a2-transformacao-e-execucao.md)

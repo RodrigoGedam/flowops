@@ -1031,3 +1031,32 @@
 - **Worker:** Codex GPT-6.2 Sol high, pedido e observado.
 - **Último commit verde:** `19f7081`.
 - **Estado:** concluído e validado.
+
+## 2.2a2 — Transformação, saída e executeStep
+
+- **Data** 05/12/2026.
+- **Fase / ID** Etapa 2 / 2.2a2.
+- **Branch e commits** `etapa/2.2a2-transformacao-e-execucao`, criada em `9d112b4`. O handoff anterior aponta `19f7081`. O Git também registra `720f5c1`, com a integração 2.2a1, e `9d112b4`, com a ordem 2.2a2. Os commits de código são `c7a6e00` (métricas e saída), `6ceef02` (transformação) e `dd31569` (execução e API), seguidos por este commit de documentação.
+- **Objetivo e aceite** Executar um nó tipado e devolver uma saída validada ou um código de falha. A [ordem aprovada](work-orders/2.2a2.md) define os 11 aceites, entre eles o isolamento da cópia e a detecção dos cinco erros propositais.
+- **Alterações realizadas** Métricas iterativas sobre `JsonValue`, mapeamento com a primeira ausência em ordem de enumeração, checagem e cópia iterativa de saída, `executeStep`, `isRetryableStepError` e tipos públicos.
+- **Arquivos relevantes** `packages/workflow-engine/src/execution/`, `packages/workflow-engine/src/index.ts`, README do motor, nota e índice em `docs/technical/` e este handoff.
+- **Decisões e ADRs** A execução usa o grafo convertido pelo leitor e pela validação dos ADRs 0006 e 0008. O `mapping` segue a ordem de enumeração do objeto recebido. O tamanho compacto é medido em bytes UTF-8 antes de copiar os contêineres.
+- **Desvios da ordem** Nenhum.
+- **Documento técnico** [2.2a2 — Transformação, saída e executeStep](technical/2.2a2-transformacao-e-execucao.md).
+- **Worker e revisor** Codex GPT-6.2 Sol high pedido e observado como `gpt-6.2-sol`, `high`, nos argumentos do processo. A inspeção independente pedida é Claude Sonnet 5.5 high. Modelo e esforço observados da inspeção aguardam execução.
+- **Comandos de validação e resultados reais**
+    - No worktree em `9d112b4`, `pnpm install --frozen-lockfile`, `bash scripts/check-hygiene.sh history` e `pnpm --filter @flowops/workflow-engine test` saíram com `0`. O motor tinha 515 testes aprovados.
+    - Antes da implementação, `pnpm exec vitest run` nos arquivos novos saiu com `1` em cada passo. As duas primeiras suítes pararam por módulo ausente. Na terceira, 38 testes reprovaram por falta das funções exportadas. Depois das implementações, os arquivos de métricas e saída, transformação e execução passaram com `0` e 21, 9 e 38 testes aprovados, respectivamente.
+    - Nos três commits de código, `git add`, `git diff --cached --check`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:check`, a higiene (`index`, `identity`, `message`, `history`) e `git commit -F` saíram com `0`. Em cada commit a mensagem foi conferida em UTF-8 sem BOM. A suíte geral teve 696, 705 e 743 aprovados e 2 pulados em cada rodada de Windows.
+    - Os cinco erros propositais foram aplicados um por vez e restaurados sem commit. `pnpm exec vitest run` com filtro para os testes correspondentes saiu com `1` para cada erro.
+        - Medir tamanho antes da profundidade reprovou 1 teste.
+        - Contar caracteres em lugar de bytes reprovou 1 teste.
+        - Devolver a saída sem cópia profunda reprovou 1 teste.
+        - Usar `attempt < n` reprovou 2 testes.
+        - Apontar o último campo ausente reprovou 1 teste.
+    - Depois da restauração, `git diff --exit-code` e `pnpm --filter @flowops/workflow-engine test` saíram com `0`, com 583 testes aprovados no pacote. A busca por `JSON.parse` e `eval` em produção saiu com `1`, sem ocorrências. A revisão do código novo confirmou que as travessias e a cópia são iterativas.
+    - As provas do pnpm standalone, staging, commits locais e clone de prova em diretório temporário usam Git Bash com autorização para rodar fora do sandbox. O relatório Orca do worker registra o hash deste commit documental e os resultados do clone limpo desse HEAD. A CI hospedada e os testes de integração com Docker ficam fora da prova local desta ordem.
+- **Último commit verde** `dd31569` é o último commit de código verde. O relatório Orca registra o resultado das provas do HEAD com este handoff.
+- **Pendências, riscos e limitações** Inspeção independente e aprovação final do Rodrigo pendentes. A 2.2b aplica a decisão de retentativa e o roteamento das conexões.
+- **Próxima ação recomendada** Inspecionar o HEAD final conforme a ordem e encaminhar o resultado ao Rodrigo.
+- **Estado** em andamento.

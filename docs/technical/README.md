@@ -10,3 +10,4 @@
 - [2.1b2 — Configurações e literais](2.1b2-configuracoes-e-literais.md)
 - [2.1c — Topologia e referências](2.1c-topologia-e-referencias.md)
 - [2.2a1 — Caminhos e condição](2.2a1-caminhos-e-condicao.md)
+- [2.2a2 — Transformação, saída e executeStep](2.2a2-transformacao-e-execucao.md)
