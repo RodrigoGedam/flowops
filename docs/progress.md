@@ -989,3 +989,20 @@
 - **Pendências, riscos e limitações** A inspeção independente e a aprovação final pelo Rodrigo estão pendentes. A 2.2a2 usa estas funções em `executeStep`.
 - **Próxima ação recomendada** Inspecionar o HEAD final conforme a ordem e encaminhar o resultado ao Rodrigo.
 - **Estado** em andamento.
+
+### 2.2a1 — Rodada 1 de correção (05/12/2026)
+
+- **Origem e escopo** Rodrigo escolheu a opção 1 após a inspeção da Claude Sonnet 5.5 high, que informou APPROVED com quatro achados baixos. A rodada parte de `3b33113` na branch `etapa/2.2a1-caminhos-e-condicao`.
+- **Worker e inspetora** Codex GPT-6.2 Sol high pedido e observado como `gpt-6.2-sol`, `high`, no registro da sessão. Claude Sonnet 5.5 high foi o modelo e esforço da inspeção informados pelo tech lead.
+- **Correções em `80bd74c`**
+    - F1 troca `ConditionResult` por um alias atribuível a `JsonValue`. O teste guarda o resultado de `evaluateCondition` em `Map<string, JsonValue>` e o lê por `$steps.c.result`.
+    - F2 explica nos comentários a leitura só de propriedades próprias e o efeito da coerção sobre o ramo escolhido.
+    - F3 cobre caminhos que continuam depois de `null` ou tentam ler tamanho e índice de uma string.
+    - F4 cobre os quatro operadores ordenados com `null`, `"5"`, `true`, `[1]` e `{}`. Os limiares expõem coerção nos quatro primeiros valores. `Number({})` dá `NaN`, então um objeto vazio continua dando `false` mesmo com essa coerção.
+- **Provas no worktree**
+    - Com a interface anterior, `pnpm exec tsc -b packages/workflow-engine` saiu com `1` e TS2345 ao tentar gravar o resultado da condição no mapa de `JsonValue`.
+    - Com as correções, os testes dirigidos de `src/execution` saíram com `0` e 111 aprovados. No commit de código, `git diff --cached --check`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:check`, as verificações de higiene (`index`, `identity`, `message` e `history`) e `git commit -F` saíram com `0`. A suíte geral teve 675 aprovados e 2 pulados no Windows.
+    - Remover temporariamente a guarda de `null` saiu com `1` e reprovou `order.coupon.x`. Converter o operando com `Number(left)` no `<=` saiu com `1` e reprovou os quatro casos coercíveis. As duas alterações foram restauradas sem commit e `git diff --exit-code` saiu com `0`.
+    - As provas ocorreram no Git Bash com pnpm standalone. Execução do pnpm, staging, commits, clone temporário e comunicação com o Orca usaram autorização fora do sandbox. O relatório Orca registra as provas do aceite 1 no clone limpo do HEAD final. Docker, integração e CI hospedada ficaram fora das provas locais.
+- **Último commit verde de código** `80bd74c`. O HEAD deste handoff e o resultado das provas no clone constam também no relatório Orca.
+- **Próxima ação** Reinspeção do HEAD final e aprovação do Rodrigo. Estado da 2.2a1 nesta rodada: em andamento.
