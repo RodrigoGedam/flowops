@@ -1,4 +1,9 @@
 export {
+	resolvePath,
+	type PathContext,
+	type PathResolution,
+} from "./execution/path.js";
+export {
 	DEFAULT_MAX_EDGES,
 	DEFAULT_MAX_NODE_CONFIG_BYTES,
 	DEFAULT_MAX_NODES,
