@@ -86,6 +86,11 @@ describe("resolvePath", () => {
 		).toEqual(absent);
 	});
 
+	it("rejects 01 when index 1 exists", () => {
+		const input = { items: ["first", "second"] };
+		expect(resolvePath("items.01", { input, stepOutputs })).toEqual(absent);
+	});
+
 	it("resolves a path of 1,000 segments", () => {
 		const segments = Array.from({ length: 1_000 }, () => "child");
 		let input: JsonValue = "leaf";

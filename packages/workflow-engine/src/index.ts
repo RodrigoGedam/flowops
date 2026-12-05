@@ -1,4 +1,8 @@
 export {
+	evaluateCondition,
+	type ConditionResult,
+} from "./execution/condition.js";
+export {
 	resolvePath,
 	type PathContext,
 	type PathResolution,
