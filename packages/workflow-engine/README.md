@@ -118,3 +118,14 @@ const result = executeStep({
 - `isRetryableStepError(code)` retorna `true` somente para `fault_injected`. A API também exporta os tipos `ExecuteStepContext`, `ExecuteStepResult` e `StepErrorCode`.
 
 [Nota técnica da 2.2a2](../../docs/technical/2.2a2-transformacao-e-execucao.md)
+
+## Estados, planejamento e retentativas
+
+- Use `transitionExecution(from, to)` e `transitionStep(from, to)` para verificar uma transição. Na criação, use `from = null`. O retorno é `{ ok: true }` ou `{ ok: false, code: "invalid_transition" }`. O estado reservado `canceled` sempre é recusado.
+- Use `createExecutionPlan(graph)` com o grafo aceito por `validateGraph`. O plano traz o ID do gatilho em `root`. Uma garantia quebrada durante a indexação, como uma conexão com nó desconhecido, gera `Error`.
+- Após o sucesso, `planStepSuccess(plan, nodeId, output)` retorna `{ next, skipped, execution }`. Uma condição segue `String(output.result)`, exige um resultado booleano e descarta toda a subárvore do outro ramo. `next: null` indica execução `succeeded`. Em uma falha terminal, `planTerminalFailure(plan, nodeId)` retorna `{ skipped, execution: "failed" }` com os descendentes do nó que falhou. Ambas as listas ordenam os IDs por unidade de código.
+- Após uma falha, `decideRetry({ code, attempt, random })` retorna `{ kind: "retry", delayMs }` ou `{ kind: "fail" }`. Só `fault_injected`, `step_timeout` e `step_internal_error` podem ser retentados, da 1ª à 3ª tentativa. Forneça `attempt` como inteiro de 1 a 4 e `random` como função que devolve uma amostra de `[0, 1)`. Valores inválidos geram `RangeError`. O motor só consome a amostra quando retenta. O worker calcula `run_at` somando `delayMs` ao horário da transação.
+
+Os principais tipos públicos são `ExecutionStatus`, `StepStatus`, `TransitionResult`, `ExecutionPlan`, `StepSuccessPlan`, `TerminalFailurePlan`, `SkippedStep`, `StepFailureCode` e `RetryDecision`.
+
+[Nota técnica da 2.2b](../../docs/technical/2.2b-estados-e-planejamento.md)

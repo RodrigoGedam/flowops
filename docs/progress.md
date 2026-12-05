@@ -1094,3 +1094,26 @@
 - **Worker:** Codex GPT-6.2 Sol high, pedido e observado.
 - **Último commit verde:** `8dbef6e`.
 - **Estado:** concluído e validado.
+
+## 2.2b — Estados e planejamento
+
+- **Data** 05/12/2026.
+- **Fase / ID** Etapa 2 / 2.2b.
+- **Branch e commits** `etapa/2.2b-estados-e-planejamento`, criada sobre a `main` em `5a6101c`, após a integração da 2.2a2. Os commits são `2a42338` (transições), `02a6c92` (planejamento), `87b9ee3` (retentativa) e `161effd` (simulação), seguidos por este commit de documentação.
+- **Objetivo e aceite** Verificar transições, planejar sucessor, descartes e término, e decidir retentativas com espera determinística para uma amostra injetada. A [ordem aprovada](work-orders/2.2b.md) define os dez aceites.
+- **Alterações realizadas** Três funções de planejamento, validadores de transição, tabela de falhas e decisão de retentativa. Uma simulação em memória usa a API pública com `executeStep` e verifica a S15 após disparo, captura e desfecho.
+- **Arquivos relevantes** `packages/workflow-engine/src/state/`, a entrada pública `src/index.ts`, o README do pacote, a nota e o índice em `docs/technical/` e este handoff.
+- **Decisões e ADRs** A validação já garante a topologia de árvore. O plano usa essa garantia para visitar somente a subárvore descartada e ordenar os descartes por ID. A política de retentativa consome uma amostra injetada e devolve só o atraso em milissegundos. Aplicam-se os ADRs 0006 e 0008.
+- **Desvios da ordem** Nenhum.
+- **Documento técnico** [2.2b — Estados e planejamento](technical/2.2b-estados-e-planejamento.md).
+- **Worker e revisor** Codex GPT-6.2 Sol high pedido e observado nos argumentos do processo como `gpt-6.2-sol` e `high`. A inspeção independente pedida é Claude Sonnet 5.5 high em sessão nova. Modelo e esforço observados da inspeção aguardam execução.
+- **Comandos de validação e resultados reais**
+    - O worktree começou limpo em `5a6101c`. `pnpm install --frozen-lockfile`, `bash scripts/check-hygiene.sh history` e `pnpm --filter @flowops/workflow-engine test` saíram com `0`. O motor tinha 583 testes aprovados.
+    - Os testes dirigidos saíram com `1` antes das APIs novas. O primeiro teste de transições teve 14 falhas, o de planejamento teve 10 falhas e 3 aprovações antes de especificar os erros esperados, e o de retentativa teve 21 falhas. Com as APIs, os testes dirigidos saíram com `0` e tiveram 14, 13 e 21 aprovados. A simulação teve 9 aprovados com `0`.
+    - Nos quatro commits anteriores a este handoff, `git add`, `git diff --cached --check`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:check`, higiene (`index`, `identity`, `message` e `history`) e `git commit -F` saíram com `0`. A suíte geral teve 757, 770, 791 e 800 aprovados, com 2 pulados em cada rodada no Windows. As quatro mensagens passaram na verificação de UTF-8 sem BOM e com LF.
+    - Em clone temporário limpo de `161effd`, os cinco erros propositais reprovaram o teste correspondente, um por vez. Aceitar `queued → succeeded`, descartar só o filho direto, usar `2^(attempt−1)`, retentar na 4ª tentativa e tornar `output_too_large` retentável saíram com `1` cada. Após restaurar os arquivos, `git diff --exit-code` saiu com `0`, a árvore ficou limpa e `pnpm --filter @flowops/workflow-engine test` saiu com `0` e 640 aprovados.
+    - A busca por chamadas proibidas em `src/state/` saiu com `1`, sem ocorrência. A inspeção do código confirmou percursos iterativos. As provas usaram Git Bash e pnpm standalone, com autorização fora do sandbox para pnpm, staging, commits locais, clone de prova e provas nele. A comunicação com o Orca e a leitura dos argumentos de modelo e esforço também usaram autorização fora do sandbox.
+- **Último commit verde** `161effd` é o último commit de código e testes provado. O relatório `worker_done` registra o hash do HEAD com a documentação e os resultados do clone limpo desse HEAD.
+- **Pendências, riscos e limitações** Inspeção independente e aprovação final do Rodrigo pendentes. A prova da 2.2b usa o motor em memória. CI hospedada e integração com Docker seguem fora das provas locais desta ordem.
+- **Próxima ação recomendada** O tech lead reproduz as provas, encaminha o HEAD para inspeção independente e apresenta o resultado ao Rodrigo.
+- **Estado** em andamento.

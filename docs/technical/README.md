@@ -11,3 +11,4 @@
 - [2.1c — Topologia e referências](2.1c-topologia-e-referencias.md)
 - [2.2a1 — Caminhos e condição](2.2a1-caminhos-e-condicao.md)
 - [2.2a2 — Transformação, saída e executeStep](2.2a2-transformacao-e-execucao.md)
+- [2.2b — Estados e planejamento](2.2b-estados-e-planejamento.md)
