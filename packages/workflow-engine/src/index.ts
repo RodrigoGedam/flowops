@@ -44,6 +44,13 @@ export {
 	type JsonReadOptions,
 	type JsonReadResult,
 } from "./reader/reader.js";
+export {
+	transitionExecution,
+	transitionStep,
+	type ExecutionStatus,
+	type StepStatus,
+	type TransitionResult,
+} from "./state/transitions.js";
 export type {
 	GraphValidationCode,
 	GraphValidationError,
