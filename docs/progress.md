@@ -257,9 +257,9 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (05/12/2026, após a 2.2a1)
+## Próxima sessão — ponto de retomada (05/12/2026, após a 2.2a2)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c e 2.2a1 estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1 e 2.2a2 estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
 - **Roteamento original retomado em 05/12/2026:** a cota do Codex voltou, e o roteamento só com o Claude, que valeu de 04/12 a 05/12 (2.1c), terminou.
     - O Codex revisa as ordens pelo runner `review`.
     - O Codex GPT-6.2 Sol high constrói.
@@ -273,12 +273,13 @@
     - resultado: `{ status: "succeeded", output }` ou `{ status: "failed", code }`;
     - a 2.2a só exporta uma tabela que diz se cada código permite retentativa, e só o `fault_injected` permite. Quem decide a retentativa é a 2.2b;
     - as checagens T09, T06 e T08 valem para a saída de qualquer tipo de nó.
-- Próxima ação: o tech lead escreve a ordem da **2.2a2 — Transformação, saída e `executeStep`**. Ela usa o contrato acima e o `resolvePath` e o `evaluateCondition` da 2.2a1. A ordem passa pela revisão do Codex e pela aprovação do Rodrigo, e só depois o Codex Sol high é despachado.
+- Próxima ação: o tech lead escreve a ordem da **2.2b** (estados e planejamento), conforme o backlog. Ela usa o `executeStep` e o `isRetryableStepError` da 2.2a2. A ordem passa pela revisão do Codex e pela aprovação do Rodrigo, e só depois o Codex Sol high é despachado.
 - API atual do motor:
     - `readJson` e `readJsonBytes` (2.1a);
     - `validateGraph`, que cobre as fases 1 a 5; só o sucesso dele autoriza publicar (2.1c);
     - `checkInputContent`, para P10 e P11 (2.1b2);
-    - `resolvePath` e `evaluateCondition`, puras e sobre `JsonValue` (2.2a1).
+    - `resolvePath` e `evaluateCondition`, puras e sobre `JsonValue` (2.2a1);
+    - `executeStep` e `isRetryableStepError`, puras, com as checagens T09, T06 e T08 e a cópia da saída (2.2a2).
 - Para revisar pelo mesmo provedor, caso o roteamento só com o Claude volte, use `claude -p` com `--tools "Read,Grep,Glob"`. O runner recusa esse tipo de revisão.
 
 - Worker Codex no Orca (lições da 2.1a):
@@ -1070,3 +1071,26 @@
 - **Verificação** `git diff --check` saiu com `0`. A comparação com `b561a3b`, excluindo comentários de linha, confirmou a igualdade dos dois arquivos TypeScript. As provas com pnpm standalone, o staging, o commit local e o clone temporário usam Git Bash autorizado fora do sandbox. O relatório Orca registra a higiene, o hash e os resultados no clone limpo do HEAD desta rodada.
 - **Último commit verde de código** `dd31569`. Este commit de correção trata os dois achados em comentários e documentação. A regra de produção e os testes permanecem iguais.
 - **Próxima ação** Reinspeção do HEAD desta rodada e encaminhamento ao Rodrigo. A subetapa permanece em andamento até a aprovação final.
+
+### 2.2a2 — Inspeção e integração (05/12/2026)
+
+- **Revisão da ordem:** o Codex revisou a ordem e o Rodrigo a aprovou. Ela entrou em `9d112b4`.
+- **Cota:** a cota do Codex acabou depois de `dd31569`, com a documentação já no índice. O Rodrigo escolheu esperar o reset e manter o Sol high. Depois do reset, o worker retomou sozinho, sem perder o estado.
+- **Inspeção:** a Sonnet 5.5 high (`claude-sonnet-5-5`), em sessão nova, inspecionou `9d112b4..b561a3b` e deu APPROVED, sem defeito de correção, de contrato ou de segurança. Ela deixou 2 achados baixos de documentação:
+    - R1: o comentário da T09 não dava o motivo;
+    - R2: faltavam na nota técnica a estrutura, os trade-offs e as limitações do plano §9.
+
+    O Rodrigo aprovou a rodada 1. O Codex corrigiu os dois em `8dbef6e`, só em comentários e documentação. A reinspeção da Sonnet, em sessão nova, deu APPROVED, sem achados.
+
+- **Provas do tech lead** num clone limpo de `b561a3b` e de novo no clone limpo de **`8dbef6e`**, todas com 0:
+    - os 7 passos do CI (`test`: 743 aprovados e 2 pulados);
+    - `db:check`, o autoteste da higiene e `history`;
+    - o teste do motor, com 583 aprovados.
+
+    Nenhum commit tem BOM, e não há `JSON.parse(` nem `eval(` em produção. Os 5 erros propositais, conforme o relatório do worker, saíram com 1 no teste certo.
+
+- **Publicação**, autorizada pelo Rodrigo: PR [#11](https://github.com/RodrigoGedam/flowops/pull/11), com `verify` e `integration` passando.
+- **Integração**, aprovada pelo Rodrigo: fast-forward da `main` até `8dbef6e`, `history` e `index` com 0, e push. O PR #11 ficou merged, e a branch remota e o worktree foram removidos.
+- **Worker:** Codex GPT-6.2 Sol high, pedido e observado.
+- **Último commit verde:** `8dbef6e`.
+- **Estado:** concluído e validado.
