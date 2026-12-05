@@ -257,22 +257,28 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (04/12/2026, após a 2.1c)
+## Próxima sessão — ponto de retomada (05/12/2026, 2.2a1 em andamento)
 
 - Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2 e 2.1c estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
-- **Roteamento só com o Claude**, por decisão do Rodrigo em 04/12/2026, porque a cota do Codex chegou a 99%. Vale até o Rodrigo avisar que o Codex voltou; o roteamento do backlog volta na subetapa seguinte, sem trocar de modelo no meio de uma subetapa. Enquanto isso:
-    - o worker do motor é a Claude Sonnet 5.5 high;
-    - a revisão das ordens é da Opus 5.5 medium e a inspeção do código é da Opus 5.5 high, sempre em sessão nova e só com leitura;
-    - a revisão deixa de ser "pelo outro provedor" (`AGENTS.md` e Definition of Done). Cada handoff registra essa limitação;
-    - o runner do claudex-loop recusa a revisão pelo mesmo provedor. O tech lead chama a Opus direto pelo CLI: `claude -p --model claude-opus-5-5 --effort <medium|high> --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" --permission-mode dontAsk --no-session-persistence --output-format json`, com o prompt pela entrada padrão e `--add-dir` para o diff no scratchpad;
-    - o `packages/workflow-engine` passa para o worker Claude da subetapa;
-    - o worker Claude não tem o sandbox do Codex e recebe o brief na primeira tentativa.
-- Próxima subetapa: **[2.2a — Execução das etapas](specifications/backlog.md)** (G). Executa um nó, sem I/O: caminhos, condição, transformação, checagens de saída e `fault_injection` (G04, C01–C15, C17, T01–T09, F02, F07, J15 e V29). Por ser de tamanho G, avalie dividi-la, como a 2.1b.
-- Próxima ação: o tech lead traz as decisões da 2.2a ao Rodrigo, escreve a ordem, pede a revisão da Opus medium e a aprovação, e só então despacha a Sonnet high.
+- **Roteamento original retomado em 05/12/2026:** a cota do Codex voltou, e o roteamento só com o Claude, que valeu de 04/12 a 05/12 (2.1c), terminou.
+    - O Codex revisa as ordens pelo runner `review`.
+    - O Codex GPT-6.2 Sol high constrói.
+    - A Sonnet 5.5 high inspeciona pelo runner `inspect --builder codex`.
+    - O `packages/workflow-engine` volta a ser do Codex até a 2.2b.
+- **Divisão da 2.2a**, aprovada pelo Rodrigo em 05/12/2026:
+    - **2.2a1 — Caminhos e condição:** `resolvePath` e `evaluateCondition`, C01–C17, sobre `JsonValue`.
+    - **2.2a2 — Transformação, saída e `executeStep`:** T01–T09, F02, F07, G04 e J15.
+- **Contrato do `executeStep`**, decidido para a 2.2a2:
+    - entrada: `{ node, input, stepOutputs, attempt, faultInjectionEnabled }`;
+    - resultado: `{ status: "succeeded", output }` ou `{ status: "failed", code }`;
+    - a 2.2a só exporta uma tabela que diz se cada código permite retentativa, e só o `fault_injected` permite. Quem decide a retentativa é a 2.2b;
+    - as checagens T09, T06 e T08 valem para a saída de qualquer tipo de nó.
+- Próxima ação: a 2.2a1 é despachada, com a ordem `docs/work-orders/2.2a1.md` aprovada.
 - API atual do motor:
     - `readJson` e `readJsonBytes` (2.1a);
     - `validateGraph`, que cobre as fases 1 a 5; só o sucesso dele autoriza publicar (2.1c);
     - `checkInputContent`, para P10 e P11 (2.1b2).
+- Para revisar pelo mesmo provedor, caso o roteamento só com o Claude volte, use `claude -p` com `--tools "Read,Grep,Glob"`. O runner recusa esse tipo de revisão.
 
 - Worker Codex no Orca (lições da 2.1a):
     - **Sandbox:** o sandbox do Codex não acha o pnpm standalone (saída 127) nem escreve nos metadados do worktree (`git add` com saída 128). O Rodrigo autorizou, só no terminal do worker, rodar fora do sandbox o pnpm das provas, o `git add`, os commits locais e o clone de prova. O tech lead não pode conceder essa liberação; ela é do Rodrigo, a cada subetapa.
