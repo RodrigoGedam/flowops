@@ -45,6 +45,16 @@ export {
 	type JsonReadResult,
 } from "./reader/reader.js";
 export {
+	createExecutionPlan,
+	planStepSuccess,
+	planTerminalFailure,
+	type ExecutionPlan,
+	type SkippedStep,
+	type SkipReason,
+	type StepSuccessPlan,
+	type TerminalFailurePlan,
+} from "./state/plan.js";
+export {
 	transitionExecution,
 	transitionStep,
 	type ExecutionStatus,
