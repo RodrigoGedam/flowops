@@ -1060,3 +1060,13 @@
 - **Pendências, riscos e limitações** Inspeção independente e aprovação final do Rodrigo pendentes. A 2.2b aplica a decisão de retentativa e o roteamento das conexões.
 - **Próxima ação recomendada** Inspecionar o HEAD final conforme a ordem e encaminhar o resultado ao Rodrigo.
 - **Estado** em andamento.
+
+### 2.2a2 — Rodada 1 de correção (05/12/2026)
+
+- **Origem e escopo** Rodrigo aprovou a primeira rodada após a inspeção de `b561a3b` dar APPROVED com dois achados baixos de documentação. A correção parte desse commit na branch `etapa/2.2a2-transformacao-e-execucao`.
+- **Worker e inspetora** Codex GPT-6.2 Sol high pedido e observado como `gpt-6.2-sol`, `high`, no registro da sessão. A inspeção foi informada no despacho como Claude Sonnet 5.5 high.
+- **R1** Os comentários de `output.ts` e `json-metrics.ts` explicam o risco de estouro da pilha, a precedência de T09 e a recusa iterativa no primeiro contêiner acima do limite.
+- **R2** A [nota técnica](technical/2.2a2-transformacao-e-execucao.md) descreve as dependências, o ponto de extensão, as alternativas de métricas e cópia e os limites do contrato.
+- **Verificação** `git diff --check` saiu com `0`. A comparação com `b561a3b`, excluindo comentários de linha, confirmou a igualdade dos dois arquivos TypeScript. As provas com pnpm standalone, o staging, o commit local e o clone temporário usam Git Bash autorizado fora do sandbox. O relatório Orca registra a higiene, o hash e os resultados no clone limpo do HEAD desta rodada.
+- **Último commit verde de código** `dd31569`. Este commit de correção trata os dois achados em comentários e documentação. A regra de produção e os testes permanecem iguais.
+- **Próxima ação** Reinspeção do HEAD desta rodada e encaminhamento ao Rodrigo. A subetapa permanece em andamento até a aprovação final.

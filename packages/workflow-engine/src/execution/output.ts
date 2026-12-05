@@ -55,7 +55,9 @@ function copyOutput(output: JsonValue): JsonValue {
 }
 
 export function checkOutput(output: JsonValue): OutputResult {
-	// T09 vem primeiro para rejeitar saídas profundas antes da medição e da serialização.
+	// JSON muito aninhado pode estourar a pilha de consumidores recursivos como
+	// JSON.stringify, a serialização entre threads ou a gravação. O laço da T09
+	// rejeita esse valor antes das outras checagens e de qualquer consumidor da saída.
 	if (exceedsDepth(output, MAX_OUTPUT_DEPTH))
 		return { status: "failed", code: "output_too_deep" };
 	if (exceedsCompactSize(output, MAX_OUTPUT_BYTES))

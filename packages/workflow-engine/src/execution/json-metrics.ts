@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import type { JsonValue } from "../graph/types.js";
 
 export function exceedsDepth(root: JsonValue, maxDepth: number): boolean {
+	// A pilha explícita evita recursão e o laço para no primeiro contêiner além do limite.
 	const pending = [{ value: root, parentDepth: 0 }];
 	for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
 		const { value, parentDepth } = item;
