@@ -1117,3 +1117,14 @@
 - **Pendências, riscos e limitações** Inspeção independente e aprovação final do Rodrigo pendentes. A prova da 2.2b usa o motor em memória. CI hospedada e integração com Docker seguem fora das provas locais desta ordem.
 - **Próxima ação recomendada** O tech lead reproduz as provas, encaminha o HEAD para inspeção independente e apresenta o resultado ao Rodrigo.
 - **Estado** em andamento.
+
+### 2.2b — Rodada 1 de correção (05/12/2026)
+
+- **Origem e escopo** A inspeção de `00e3ec6` teve resultado APPROVED com cinco achados baixos. O Rodrigo aprovou corrigir os cinco em um único commit na branch `etapa/2.2b-estados-e-planejamento`.
+- **Worker e inspetora** Codex GPT-6.2 Sol high pedido na ordem, observado como `gpt-6.2-sol` e `high` no contexto da sessão. O despacho informa que a inspeção foi feita pela Claude Sonnet 5.5 high, conforme o modelo e o esforço pedidos.
+- **R22B-01 e R22B-05** A nota técnica documenta a extensão para nós com várias saídas, novos códigos de falha e novos estados ou transições. Ela atribui a fórmula e as janelas à J10 e o arredondamento para milissegundo inteiro à ordem 2.2b.
+- **R22B-02 e R22B-03** Os comentários explicam a criação com `from = null`, o estado reservado `canceled`, a recaptura após expirar o lease e a remoção de candidatos a raiz. A tabela de retentativa distingue as falhas determinísticas, a falha imediata com a flag desligada e o esgotamento das quatro tentativas.
+- **R22B-04** Uma travessia iterativa a partir do gatilho verifica se todo nó é alcançável. O teste cobre o gatilho isolado `t` e o ciclo `a → b → a`.
+- **Verificação** O teste dirigido do ciclo saiu com `1` antes da correção, pois a chamada aceitava o grafo. Com a correção, as quatro suítes de estado saíram com `0` e 58 testes aprovados. `pnpm typecheck` saiu com `0`. O pnpm standalone, o staging, o commit e o clone de prova usam Git Bash autorizado fora do sandbox. O `worker_done` registra o hash e os resultados do clone limpo, incluindo os cinco erros propositais.
+- **Ponto de retomada** `00e3ec6` é a base provada da rodada. O hash deste commit e a prova do novo HEAD ficam no relatório do Orca.
+- **Próxima ação** Reinspecionar o novo HEAD e encaminhar o resultado ao Rodrigo. A subetapa segue em andamento até a aprovação final.

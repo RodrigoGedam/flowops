@@ -19,12 +19,14 @@ const retryable: Record<StepFailureCode, boolean> = {
 	fault_injected: true,
 	step_timeout: true,
 	step_internal_error: true,
-	// A mesma entrada volta a falhar nos erros determinísticos, como uma saída grande demais.
+	// Com a flag desligada, a etapa falha imediatamente pela regra F07.
 	fault_injection_disabled: false,
+	// Falhas de caminho e saída são determinísticas com a mesma entrada.
 	transform_path_missing: false,
 	output_too_large: false,
 	output_unicode_invalid: false,
 	output_too_deep: false,
+	// A etapa já consumiu as quatro tentativas (J14).
 	step_attempts_exhausted: false,
 };
 

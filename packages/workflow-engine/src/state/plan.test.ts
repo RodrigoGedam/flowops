@@ -226,6 +226,19 @@ it.each([
 	expect(() => createExecutionPlan(graph)).toThrow(message);
 });
 
+it("rejects a cycle disconnected from the trigger", () => {
+	const { nodes } = chain(["a", "b"]);
+	const graph: StructuralGraph = {
+		schemaVersion: 1,
+		nodes,
+		edges: [
+			{ id: "e1", source: "a", target: "b" },
+			{ id: "e2", source: "b", target: "a" },
+		],
+	};
+	expect(() => createExecutionPlan(graph)).toThrow(/Unreachable node/);
+});
+
 it.each<JsonValue>([null, {}, { result: "false" }, { result: 0 }])(
 	"rejects a condition output without a boolean result: %j",
 	(output) => {

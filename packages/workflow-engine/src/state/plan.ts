@@ -56,6 +56,7 @@ export function createExecutionPlan({
 			throw new Error("Duplicate connection in execution plan");
 		if ((from.type === "condition") !== (sourceOutput !== undefined))
 			throw new Error("Invalid connection output in execution plan");
+		// roots.delete retorna false se o destino já recebeu uma entrada.
 		if (!roots.delete(target) || to.type === "manual_trigger")
 			throw new Error("Unexpected incoming edge in execution plan");
 		edgeIds.add(id);
@@ -71,7 +72,15 @@ export function createExecutionPlan({
 		throw new Error(
 			"Expected a single manual trigger root in execution plan",
 		);
-	return { root, nodes: planned };
+	const plan = { root, nodes: planned };
+	const reached = new Set([root]);
+	// Um ciclo isolado pode deixar uma única raiz e ainda conter nós fora da execução.
+	for (const id of reached)
+		for (const child of nodeIn(plan, id).successors.values())
+			reached.add(child);
+	if (reached.size !== planned.size)
+		throw new Error("Unreachable node in execution plan");
+	return plan;
 }
 
 function nodeIn(plan: ExecutionPlan, nodeId: string): PlannedNode {

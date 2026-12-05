@@ -1,3 +1,4 @@
+// canceled fica reservado para cancelamento futuro. As transições atuais sempre o recusam.
 export type ExecutionStatus =
 	"queued" | "running" | "succeeded" | "failed" | "canceled";
 export type StepStatus = ExecutionStatus | "skipped";
@@ -9,6 +10,7 @@ function transition(allowed: boolean): TransitionResult {
 	return allowed ? { ok: true } : { ok: false, code: "invalid_transition" };
 }
 
+// Nas duas funções, from = null representa a criação do registro.
 export function transitionExecution(
 	from: ExecutionStatus | null,
 	to: ExecutionStatus,
@@ -30,6 +32,7 @@ export function transitionStep(
 			(from === "running" &&
 				(to === "succeeded" ||
 					to === "queued" ||
+					// A recaptura após o lease expirar mantém a etapa em running (S07).
 					to === "running" ||
 					to === "failed")),
 	);
