@@ -55,6 +55,12 @@ export {
 	type TerminalFailurePlan,
 } from "./state/plan.js";
 export {
+	decideRetry,
+	type RetryDecision,
+	type RetryOptions,
+	type StepFailureCode,
+} from "./state/retry.js";
+export {
 	transitionExecution,
 	transitionStep,
 	type ExecutionStatus,
