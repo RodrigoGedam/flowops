@@ -9,3 +9,4 @@
 - [2.1b1 — Tipos, erros e validação estrutural](2.1b1-validacao-estrutural.md)
 - [2.1b2 — Configurações e literais](2.1b2-configuracoes-e-literais.md)
 - [2.1c — Topologia e referências](2.1c-topologia-e-referencias.md)
+- [2.2a1 — Caminhos e condição](2.2a1-caminhos-e-condicao.md)

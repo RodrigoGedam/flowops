@@ -958,3 +958,34 @@
 - **Limitação:** a construção e as revisões foram todas do Claude. Não houve revisão de outro provedor.
 - **Último commit verde:** `7176747`.
 - **Estado:** concluído e validado.
+
+## 2.2a1 — Caminhos e condição
+
+- **Data** 05/12/2026.
+- **Fase / ID** Etapa 2 / 2.2a1.
+- **Branch e commits** `etapa/2.2a1-caminhos-e-condicao`, criada em `e8575ea`. O último handoff da 2.1c aponta `7176747`. O Git também registra `6bcfc6d` (registro da integração) e `e8575ea` (ordem da 2.2a1). Os commits de código são `abeafd1` e `923c25e`, seguidos por este commit de documentação.
+- **Objetivo e aceite** Resolver caminhos sobre `JsonValue` e avaliar a configuração tipada da condição. A [ordem aprovada](work-orders/2.2a1.md) contém os dez aceites de semântica, testes, higiene e documentação.
+- **Alterações realizadas** `resolvePath` lê o input ou uma saída no mapa e distingue ausência de `null`. `evaluateCondition` implementa os oito operadores e os grupos com curto-circuito. A API pública exporta as duas funções e os tipos `PathContext`, `PathResolution` e `ConditionResult`.
+- **Arquivos relevantes** `packages/workflow-engine/src/execution/`, `packages/workflow-engine/src/index.ts`, o README do motor, o índice e a nota em `docs/technical/` e este handoff.
+- **Decisões e ADRs** A validação da 2.1c fornece `ConditionConfig`. A execução reutiliza a gramática dos segmentos e trabalha com valores já convertidos, conforme os ADRs 0006 e 0008. A subetapa dispensou novas dependências e ADRs.
+- **Desvio da ordem** O teste adicional para `01` com índice 1 dentro do array entrou no segundo commit. No input da seção 3 o índice 1 está fora do array e o exemplo, sozinho, não reprova a conversão de `01` para `1`.
+- **Documento técnico** [2.2a1 — Caminhos e condição](technical/2.2a1-caminhos-e-condicao.md).
+- **Worker e revisor** Codex GPT-6.2 Sol high pedido e observado como `gpt-6.2-sol`, `high`, no registro da sessão. A inspeção independente pedida é Claude Sonnet 5.5 high. Modelo e esforço observados da inspeção aguardam a execução.
+- **Comandos de validação e resultados reais**
+    - No worktree, em `e8575ea`, `pnpm install --frozen-lockfile` e `bash scripts/check-hygiene.sh history` saíram com `0`.
+    - Antes da implementação, o teste dirigido do resolvedor saiu com `1`, com 30 reprovados por falta de `resolvePath`. O teste dirigido da condição saiu com `1`, com 56 reprovados por falta de `evaluateCondition`. Depois das implementações, o teste dirigido do resolvedor teve 30 aprovados e o de `src/execution` teve 87, ambos com saída `0`.
+    - No primeiro commit o lint inicial saiu com `1` devido ao tipo inferido de `Object.create(null)` no fixture. O ajuste preservou o protótipo nulo e a propriedade própria.
+    - Nos dois commits de código, `git diff --cached --check`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:check`, `git commit -F` e os subcomandos `index`, `identity`, `message` e `history` saíram com `0`. A suíte geral passou de 594 para 651 aprovados, com 2 pulados no Windows em cada rodada. No segundo commit, `pnpm --filter @flowops/workflow-engine test` saiu com `0` e 491 aprovados.
+    - No worktree do segundo commit, os cinco erros propositais foram aplicados um por vez e restaurados sem commit. Os testes afetados saíram com `1` em cada rodada.
+        - Ler propriedades herdadas com `in` reprovou 4 testes.
+        - Aceitar `01` como índice reprovou 1 teste.
+        - Converter os operandos de `==` em string reprovou 1 teste.
+        - Dar `true` para `!=` em caminho ausente reprovou 1 teste.
+        - Usar `null` como ausência em `exists` reprovou 2 testes.
+    - A busca por chamadas a `JSON.parse` e `eval` no código de produção do motor saiu com `1`, sem ocorrências. A resolução usa laço e a avaliação combina cláusulas em um nível.
+    - Windows com Git Bash e pnpm standalone. As provas, o staging, os commits locais, o clone temporário e o Orca usam autorização para rodar fora do sandbox.
+    - O relatório Orca do worker registra o hash deste commit e os resultados das provas no clone limpo do HEAD final. Docker, testes de integração e CI hospedada ficam fora das provas locais desta ordem.
+- **Último commit verde** `923c25e` é o último commit de código verde. O HEAD com a documentação e seus resultados de verificação constam no relatório Orca.
+- **Pendências, riscos e limitações** A inspeção independente e a aprovação final pelo Rodrigo estão pendentes. A 2.2a2 usa estas funções em `executeStep`.
+- **Próxima ação recomendada** Inspecionar o HEAD final conforme a ordem e encaminhar o resultado ao Rodrigo.
+- **Estado** em andamento.

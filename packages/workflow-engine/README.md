@@ -56,3 +56,33 @@ if (parsed.ok) {
 ## Conteúdo do input
 
 `checkInputContent(node)` recebe a árvore do input e aplica ENG-P10/P11. Devolve uma lista vazia para um input válido ou um item por regra violada, com `ruleId`, `code` e `pointer`, na ordem P10/P11. O ponteiro identifica a primeira ocorrência em profundidade na ordem do documento. Para uma chave inválida, identifica o objeto que a contém.
+
+## Caminhos e condição
+
+`resolvePath(path, context)` busca um valor no `input` ou em uma saída anterior por `$steps.<nodeId>[.segmentos]`. `PathContext` recebe o input como `JsonValue` e as saídas como `ReadonlyMap<string, JsonValue>`. `PathResolution` distingue uma ausência, `{ present: false }`, de um valor presente, inclusive `null`.
+
+`evaluateCondition(config, context)` avalia o `ConditionConfig` do grafo validado e devolve um `ConditionResult` no formato `{ result: boolean }`. A avaliação usa igualdade estrita e interrompe `all` ou `any` assim que encontra uma cláusula decisiva.
+
+```ts
+import {
+	evaluateCondition,
+	resolvePath,
+	type PathContext,
+} from "@flowops/workflow-engine";
+
+const context: PathContext = {
+	input: { order: { total_cents: 50001, coupon: null } },
+	stepOutputs: new Map(),
+};
+
+resolvePath("order.coupon", context); // { present: true, value: null }
+resolvePath("order.discount", context); // { present: false }
+evaluateCondition(
+	{ path: "order.total_cents", operator: ">", value: 50000 },
+	context,
+); // { result: true }
+```
+
+Os caminhos leem propriedades próprias e índices decimais de array sem zero à esquerda. `exists` testa presença. Um caminho ausente só dá `true` com o operador `exists` e `value: false`. O operador `!=` exige um valor presente.
+
+[Nota técnica da 2.2a1](../../docs/technical/2.2a1-caminhos-e-condicao.md)
