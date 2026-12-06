@@ -257,17 +257,20 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (06/12/2026, após a 2.3a)
+## Próxima sessão — ponto de retomada (06/12/2026, após a 2.3b)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b e 2.3a estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b, 2.3a e 2.3b estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
 - **Roteamento original retomado em 06/12/2026**, com o reset da cota do Codex. O roteamento só com o Claude terminou.
     - O Codex revisa as ordens pelo runner `review`.
-    - Cada subetapa segue o roteamento do backlog. Na 2.3b, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
+    - Cada subetapa segue o roteamento do backlog. Na 2.4a, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
 - O `packages/workflow-engine` deixou de ser exclusivo do Codex depois da 2.2b.
-- Próxima ação: o tech lead levanta as decisões da **2.3b — Publicação e arquivamento** com o Rodrigo e escreve a ordem. Ela inclui o SQLSTATE `IM001` na lista do `errors.ts`.
-- Avisos da 2.3a para as próximas ordens:
+- Próxima ação: o tech lead levanta as decisões da **2.4a — Disparo transacional** com o Rodrigo e escreve a ordem.
+- Avisos da 2.3a e da 2.3b para as próximas ordens:
     - o input JSON `null` é diferente do `NULL` do SQL. A 2.4a (disparo) e a 3.4b (reprocessamento) precisam preservá-lo e testá-lo;
-    - os testes não limpam o banco com `TRUNCATE`; usam rollback ou um banco novo.
+    - os testes não limpam o banco com `TRUNCATE`; usam rollback ou um banco novo;
+    - operações com transação usam o `inReadCommitted` (`packages/database/src/operations/workflow-lock.ts`), e não o `db.transaction` do Drizzle 0.45.4, que não devolve a conexão ao pool se o `BEGIN` falhar;
+    - toda gravação de versão passa pelas operações da 2.3b, porque o número depende da trava do workflow;
+    - a 2.6a registra só o `safeErrorCode` de uma falha do banco e valida o formato UUID dos IDs antes de chamar as operações.
 - API atual do motor:
     - `readJson` e `readJsonBytes` (2.1a);
     - `validateGraph`, que cobre as fases 1 a 5; só o sucesso dele autoriza publicar (2.1c);
@@ -285,7 +288,8 @@
     - **Coordenação:** depois de uma sessão nova do tech lead, rode `orca orchestration run-use --id run_46a9dfc0c084` antes de despachar.
 - Backlog baixo pendente:
     - FLOW-15A-04 e 15 a 17 (banco);
-    - FLOW-15B-12 a 16 (API).
+    - FLOW-15B-12 a 16 (API);
+    - FLOW-23B-OBS-IDLE-END (teste de `database.integration.test.ts`: conferir o retorno do `pg_terminate_backend`, dar prazo à espera pelo `end` e restaurar o mock mesmo se o pool não fechar).
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
     - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
@@ -1288,3 +1292,17 @@
 - **Worker** Claude Sonnet 5.5 high pedido; observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high`.
 - **Verificação** Locais, antes do commit, todos com 0: `typecheck`, `lint`, `test` (802 aprovados e 2 pulados) e `test:integration` (188 aprovados e 3 pulados). O hash do commit e a prova do novo HEAD em clone limpo ficam no `worker_done`.
 - **Estado** em andamento, aguardando a reinspeção final e a aprovação do Rodrigo.
+
+### 2.3b — Inspeção e integração (06/12/2026)
+
+- **Revisão da ordem:** Codex em 2 rodadas, com APPROVED na segunda. O Rodrigo aprovou a ordem, que entrou em `0e60e62`.
+- **Inspeção:** GPT-6.2 Sol high, sempre em sessão nova:
+    - `1d2c177`: REVISE, com 1 achado médio e 3 baixos, tratados em `1f3b283`;
+    - `1f3b283`: REVISE, com 1 alto, 1 médio e 1 baixo sobre quedas de conexão, corrigidos em `9e3f008`. O Rodrigo autorizou incluir `client.ts` e os testes dele;
+    - `9e3f008`: APPROVED, com a observação baixa FLOW-23B-OBS-IDLE-END, que foi para o backlog.
+- **Provas do tech lead** no clone limpo de `9e3f008`, todas com 0: os 7 passos do CI (`test`: 802 aprovados e 2 pulados), `db:check`, `test:integration` (188 aprovados e 3 pulados), o autoteste da higiene, `history` e `db:migrate` duas vezes num projeto Compose isolado, sem restos.
+- **Publicação**, autorizada pelo Rodrigo: PR [#14](https://github.com/RodrigoGedam/flowops/pull/14), com `verify` e `integration` passando em `9e3f008`.
+- **Integração**, aprovada pelo Rodrigo: fast-forward da `main` até `9e3f008`, `history` e `index` com 0, e push. O PR #14 ficou merged, e a branch remota e o worktree foram removidos.
+- **Worker:** Claude Sonnet 5.5 high, pedido e observado.
+- **Último commit verde:** `9e3f008`.
+- **Estado:** concluído e validado.
