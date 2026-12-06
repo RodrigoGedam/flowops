@@ -3,7 +3,10 @@
 // do teste segura uma trava de tabela em modo SHARE: ela bloqueia INSERT e UPDATE,
 // mas não SELECT nem SELECT ... FOR UPDATE. Antes de soltar qualquer trava, o teste
 // prova com pg_blocking_pids quem espera por quem.
-import { setTimeout as delay } from "node:timers/promises";
+//
+// Limpeza: cada conexão do teste é protegida por um finally assim que é obtida. A
+// trava de tabela é solta primeiro, para as operações em espera terminarem; só
+// então as operações são aguardadas e as demais conexões, devolvidas.
 import type { Pool, PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase, type DatabaseConnection } from "../client.js";
@@ -17,62 +20,24 @@ import {
 	type Database,
 } from "./index.js";
 import {
+	backendPid,
 	createOrganization,
 	createWorkflow,
 	g1,
+	inBackground,
+	lockTable,
 	readGraph,
+	rollbackAndRelease,
 	versionsOf,
+	waiterOf,
 } from "./integration-fixtures.js";
 
-// Prazo máximo para uma espera aparecer. A consulta se repete até lá; passou o prazo,
-// o teste reprova.
-const WAIT_DEADLINE_MS = 10_000;
 const TEST_TIMEOUT_MS = 30_000;
 
-async function backendPid(client: PoolClient): Promise<number> {
-	const result = await client.query<{ pid: number }>(
-		"select pg_backend_pid() as pid",
-	);
-	const pid = result.rows[0]?.pid;
-	if (pid === undefined) throw new Error("no backend pid");
-	return pid;
-}
-
-// Devolve o processo que espera por `blocker`. Exige exatamente um: a espera de
-// cada cenário é conhecida, e uma segunda indicaria um teste mal montado.
-async function waiterOf(pool: Pool, blocker: number): Promise<number> {
-	const deadline = Date.now() + WAIT_DEADLINE_MS;
-	for (;;) {
-		const result = await pool.query<{ pid: number }>(
-			`select pid from pg_stat_activity
-			where pid <> pg_backend_pid() and $1 = any(pg_blocking_pids(pid))`,
-			[blocker],
-		);
-		if (result.rows.length > 1)
-			throw new Error(`more than one backend waits on ${blocker}`);
-		const pid = result.rows[0]?.pid;
-		if (pid !== undefined) return pid;
-		if (Date.now() > deadline)
-			throw new Error(`no backend waited on ${blocker} in time`);
-		// Intervalo entre consultas, não uma prova: a prova é a consulta acima.
-		await delay(10);
-	}
-}
-
-// Uma operação em segundo plano. A rejeição fica marcada como tratada para não
-// derrubar o processo se o teste falhar antes de esperar por ela.
-function inBackground<T>(promise: Promise<T>): Promise<T> {
-	promise.catch(() => undefined);
-	return promise;
-}
-
-// Solta a trava e devolve a conexão, sem esconder a falha do teste.
-async function release(client: PoolClient): Promise<void> {
-	try {
-		await client.query("rollback");
-	} finally {
-		client.release();
-	}
+// Solta a trava de tabela sem devolver a conexão: o finally de fora a devolve.
+// Depois de um COMMIT do próprio teste, o ROLLBACK só gera um aviso.
+async function unlock(blocker: PoolClient): Promise<void> {
+	await blocker.query("rollback");
 }
 
 // Fixture do salvamento do rascunho (ENG-P19 e P21): trava e grava na mesma
@@ -110,18 +75,6 @@ async function draftOf(pool: Pool, workflowId: string): Promise<string> {
 	return result.rows[0]?.draft_graph ?? "(missing)";
 }
 
-async function lockTable(pool: Pool, table: string): Promise<PoolClient> {
-	const client = await pool.connect();
-	try {
-		await client.query("begin");
-		await client.query(`lock table ${table} in share mode`);
-	} catch (error) {
-		await release(client);
-		throw error;
-	}
-	return client;
-}
-
 function thresholdOf(graph: unknown): unknown {
 	const nodes = (graph as { nodes: { config: { value?: unknown } }[] }).nodes;
 	return nodes[1]?.config.value;
@@ -152,8 +105,12 @@ async function saveLocksFirst(db: Database, pool: Pool): Promise<void> {
 		const [version] = await versionsOf(pool, workflowId);
 		expect(thresholdOf(version?.graph)).toBe(90000);
 	} finally {
-		await release(saver);
-		await publishing?.catch(() => undefined);
+		// A publicação espera pela trava do salvamento: solta-se a conexão primeiro.
+		try {
+			await rollbackAndRelease(saver);
+		} finally {
+			await publishing?.catch(() => undefined);
+		}
 	}
 }
 
@@ -185,48 +142,63 @@ describe("workflow lock", () => {
 				g1("50000"),
 			);
 			const blocker = await lockTable(pool, "workflow_versions");
-			const saver = await pool.connect();
 			let publishing: Promise<unknown> | undefined;
 			let saving: Promise<unknown> | undefined;
 			try {
-				const blockerPid = await backendPid(blocker);
-				const saverPid = await backendPid(saver);
+				const saver = await pool.connect();
+				try {
+					const blockerPid = await backendPid(blocker);
+					const saverPid = await backendPid(saver);
 
-				publishing = inBackground(
-					publishDraft(db, {
-						organizationId,
-						workflowId,
-						faultInjectionEnabled: false,
-					}),
-				);
-				// A publicação travou o workflow, leu A e parou no INSERT da versão.
-				const publisherPid = await waiterOf(pool, blockerPid);
-
-				saving = inBackground(
-					(async () => {
-						await lockForSave(saver, organizationId, workflowId);
-						await writeDraft(
-							saver,
+					publishing = inBackground(
+						publishDraft(db, {
 							organizationId,
 							workflowId,
-							g1("90000"),
-						);
-						await saver.query("commit");
-					})(),
-				);
-				expect(await waiterOf(pool, publisherPid)).toBe(saverPid);
-				await blocker.query("commit");
+							faultInjectionEnabled: false,
+						}),
+					);
+					// A publicação travou o workflow, leu A e parou no INSERT da versão.
+					const publisherPid = await waiterOf(pool, blockerPid);
 
-				expect(await publishing).toMatchObject({ ok: true, number: 1 });
-				await saving;
-				const [version] = await versionsOf(pool, workflowId);
-				expect(thresholdOf(version?.graph)).toBe(50000);
-				expect(await draftOf(pool, workflowId)).toBe(g1("90000"));
+					saving = inBackground(
+						(async () => {
+							await lockForSave(
+								saver,
+								organizationId,
+								workflowId,
+							);
+							await writeDraft(
+								saver,
+								organizationId,
+								workflowId,
+								g1("90000"),
+							);
+							await saver.query("commit");
+						})(),
+					);
+					expect(await waiterOf(pool, publisherPid)).toBe(saverPid);
+					await blocker.query("commit");
+
+					expect(await publishing).toMatchObject({
+						ok: true,
+						number: 1,
+					});
+					await saving;
+					const [version] = await versionsOf(pool, workflowId);
+					expect(thresholdOf(version?.graph)).toBe(50000);
+					expect(await draftOf(pool, workflowId)).toBe(g1("90000"));
+				} finally {
+					// O salvamento espera pela publicação, que espera pela trava de tabela.
+					try {
+						await unlock(blocker);
+					} finally {
+						await publishing?.catch(() => undefined);
+						await saving?.catch(() => undefined);
+						await rollbackAndRelease(saver);
+					}
+				}
 			} finally {
-				await release(blocker);
-				await publishing?.catch(() => undefined);
-				await saving?.catch(() => undefined);
-				await release(saver);
+				await rollbackAndRelease(blocker);
 			}
 		},
 		TEST_TIMEOUT_MS,
@@ -282,9 +254,12 @@ describe("workflow lock", () => {
 				);
 				expect(early.rows[0]).toEqual({ early: 0, total: 2 });
 			} finally {
-				await release(blocker);
-				await first?.catch(() => undefined);
-				await second?.catch(() => undefined);
+				try {
+					await rollbackAndRelease(blocker);
+				} finally {
+					await first?.catch(() => undefined);
+					await second?.catch(() => undefined);
+				}
 			}
 		},
 		TEST_TIMEOUT_MS,
@@ -325,9 +300,12 @@ describe("workflow lock", () => {
 				});
 				expect(await versionsOf(pool, workflowId)).toEqual([]);
 			} finally {
-				await release(blocker);
-				await archiving?.catch(() => undefined);
-				await publishing?.catch(() => undefined);
+				try {
+					await rollbackAndRelease(blocker);
+				} finally {
+					await archiving?.catch(() => undefined);
+					await publishing?.catch(() => undefined);
+				}
 			}
 		},
 		TEST_TIMEOUT_MS,
@@ -369,9 +347,12 @@ describe("workflow lock", () => {
 				);
 				expect(row.rows[0]?.archived).toBe(true);
 			} finally {
-				await release(blocker);
-				await publishing?.catch(() => undefined);
-				await archiving?.catch(() => undefined);
+				try {
+					await rollbackAndRelease(blocker);
+				} finally {
+					await publishing?.catch(() => undefined);
+					await archiving?.catch(() => undefined);
+				}
 			}
 		},
 		TEST_TIMEOUT_MS,

@@ -12,7 +12,16 @@ import {
 	SEED_WORKFLOW_ID,
 	seedLocalData,
 } from "./index.js";
-import { g1, versionsOf, workflowSnapshot } from "./integration-fixtures.js";
+import {
+	backendPid,
+	g1,
+	inBackground,
+	lockTable,
+	rollbackAndRelease,
+	versionsOf,
+	waiterOf,
+	workflowSnapshot,
+} from "./integration-fixtures.js";
 import { SEED_GRAPH } from "./seed.js";
 
 async function counts(pool: Pool) {
@@ -29,6 +38,21 @@ async function counts(pool: Pool) {
 }
 
 const ONE_OF_EACH = { organizations: 1, workflows: 1, versions: 1 };
+const TEST_TIMEOUT_MS = 30_000;
+
+// Organização e workflow do seed já gravados, sem versão.
+async function insertSeedRows(pool: Pool, archived = false): Promise<void> {
+	await pool.query(
+		"insert into organizations (id, name) values ($1, 'Fictitious Org')",
+		[SEED_ORGANIZATION_ID],
+	);
+	await pool.query(
+		`insert into workflows
+			(id, organization_id, name, draft_graph, draft_layout, archived_at)
+		values ($1, $2, 'Seed workflow', $3, '{}', case when $4 then now() end)`,
+		[SEED_WORKFLOW_ID, SEED_ORGANIZATION_ID, SEED_GRAPH, archived],
+	);
+}
 
 describe("seedLocalData", () => {
 	let database: TestDatabase;
@@ -101,6 +125,40 @@ describe("seedLocalData", () => {
 			expect(await counts(pool)).toEqual(ONE_OF_EACH);
 		}));
 
+	it(
+		"with the rows already there and no version, the second run waits for the first and one version is created",
+		() =>
+			withFreshDatabase(async ({ db, pool }) => {
+				await insertSeedRows(pool);
+				// Para a primeira execução no INSERT da versão, já com o workflow travado.
+				const blocker = await lockTable(pool, "workflow_versions");
+				let first: Promise<void> | undefined;
+				let second: Promise<void> | undefined;
+				try {
+					const blockerPid = await backendPid(blocker);
+					first = inBackground(seedLocalData(db));
+					const firstPid = await waiterOf(pool, blockerPid);
+					second = inBackground(seedLocalData(db));
+					// A segunda espera pela trava do workflow, segura pela primeira.
+					await waiterOf(pool, firstPid);
+					await blocker.query("commit");
+
+					await first;
+					await second;
+				} finally {
+					try {
+						await rollbackAndRelease(blocker);
+					} finally {
+						await first?.catch(() => undefined);
+						await second?.catch(() => undefined);
+					}
+				}
+
+				expect(await counts(pool)).toEqual(ONE_OF_EACH);
+			}),
+		TEST_TIMEOUT_MS,
+	);
+
 	it("keeps a local edit of the draft", () =>
 		withFreshDatabase(async ({ db, pool }) => {
 			await seedLocalData(db);
@@ -121,15 +179,30 @@ describe("seedLocalData", () => {
 
 	it("throws ProjectError and changes nothing when the workflow is archived without a version", () =>
 		withFreshDatabase(async ({ db, pool }) => {
-			await pool.query(
-				"insert into organizations (id, name) values ($1, 'Fictitious Org')",
-				[SEED_ORGANIZATION_ID],
+			await insertSeedRows(pool, true);
+			const before = await workflowSnapshot(pool, SEED_WORKFLOW_ID);
+
+			await expect(seedLocalData(db)).rejects.toBeInstanceOf(
+				ProjectError,
+			);
+
+			expect(await workflowSnapshot(pool, SEED_WORKFLOW_ID)).toBe(before);
+			expect(await counts(pool)).toEqual({
+				organizations: 1,
+				workflows: 1,
+				versions: 0,
+			});
+		}));
+
+	it("throws ProjectError when the fixed workflow ID belongs to another organization", () =>
+		withFreshDatabase(async ({ db, pool }) => {
+			const other = await pool.query<{ id: string }>(
+				"insert into organizations (name) values ('Other Fictitious Org') returning id",
 			);
 			await pool.query(
-				`insert into workflows
-					(id, organization_id, name, draft_graph, draft_layout, archived_at)
-				values ($1, $2, 'Archived', '{}', '{}', now())`,
-				[SEED_WORKFLOW_ID, SEED_ORGANIZATION_ID],
+				`insert into workflows (id, organization_id, name, draft_graph, draft_layout)
+				values ($1, $2, 'Foreign workflow', '{}', '{}')`,
+				[SEED_WORKFLOW_ID, other.rows[0]?.id],
 			);
 			const before = await workflowSnapshot(pool, SEED_WORKFLOW_ID);
 
@@ -137,6 +210,12 @@ describe("seedLocalData", () => {
 				ProjectError,
 			);
 
+			// A organização do seed, inserida na mesma transação, foi desfeita.
+			const seedOrganization = await pool.query(
+				"select 1 from organizations where id = $1",
+				[SEED_ORGANIZATION_ID],
+			);
+			expect(seedOrganization.rows).toEqual([]);
 			expect(await workflowSnapshot(pool, SEED_WORKFLOW_ID)).toBe(before);
 			expect(await counts(pool)).toEqual({
 				organizations: 1,

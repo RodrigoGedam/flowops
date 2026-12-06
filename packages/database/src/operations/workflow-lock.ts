@@ -1,7 +1,8 @@
 // Trava do workflow e transação comuns à publicação, ao arquivamento e ao seed
 // (ENG-P15 e ENG-P21).
 import { and, eq } from "drizzle-orm";
-import type { DatabaseConnection } from "../client.js";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { reportConnectionError, type DatabaseConnection } from "../client.js";
 import { workflows } from "../schema/tables.js";
 
 export type Database = DatabaseConnection["db"];
@@ -23,11 +24,56 @@ export type LockedWorkflow = {
 // esperar a trava, a operação não veria o que a outra transação confirmou (e o
 // PostgreSQL ainda recusaria a trava de uma linha alterada, com 40001). O padrão do
 // banco pode ter sido trocado, então não dependemos dele.
-export function inReadCommitted<T>(
+//
+// A conexão é pega do pool aqui, e não pelo db.transaction do Drizzle, por três
+// motivos (Drizzle 0.45.4 e pg-pool 3.14.0):
+// - o Drizzle roda o BEGIN fora do try: se ele falhar, a conexão nunca volta ao pool;
+// - enquanto a conexão está emprestada, o pool tira dela o listener de "error". Se o
+//   banco cair nesse meio-tempo, o pg emite "error" sem ninguém ouvindo, e o Node
+//   trata isso como exceção não capturada, que derruba o processo;
+// - se o ROLLBACK também falhar, o Drizzle lança o erro do ROLLBACK no lugar do
+//   erro original, que é o que explica a falha.
+export async function inReadCommitted<T>(
 	db: Database,
 	run: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
-	return db.transaction(run, { isolationLevel: "read committed" });
+	const client = await db.$client.connect();
+	// O mesmo aviso do pool: só o código do erro, nunca a mensagem nem o objeto.
+	client.on("error", reportConnectionError);
+	let failed = false;
+	try {
+		let runFailed = false;
+		let runError: unknown;
+		try {
+			// Um Drizzle sobre esta conexão só: a transação dele roda nela, sem pegar
+			// outra do pool.
+			return await drizzle({ client }).transaction(
+				async (tx) => {
+					try {
+						return await run(tx);
+					} catch (error) {
+						runFailed = true;
+						runError = error;
+						throw error;
+					}
+				},
+				{ isolationLevel: "read committed" },
+			);
+		} catch (error) {
+			failed = true;
+			// Falhou dentro da operação: vale o erro dela, mesmo que o ROLLBACK
+			// também tenha falhado. Falhou no BEGIN ou no COMMIT: vale o erro deles.
+			throw runFailed ? runError : error;
+		}
+	} finally {
+		// Uma exceção pode ter deixado a conexão num estado desconhecido (caída, ou
+		// no meio de uma transação): release(true) a descarta. Uma recusa esperada
+		// volta como valor, e a conexão volta ao pool. O release recoloca, de forma
+		// síncrona, o listener do pool antes de o nosso sair: a conexão nunca fica
+		// sem listener, e uma conexão reaproveitada não acumula os nossos.
+		client.release(failed);
+		client.removeListener("error", reportConnectionError);
+	}
 }
 
 // Primeiro comando da transação, e sozinho: SELECT ... FOR UPDATE na linha do

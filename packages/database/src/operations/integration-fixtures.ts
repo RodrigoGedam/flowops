@@ -5,7 +5,8 @@ import {
 	type JsonNode,
 	type JsonReadResult,
 } from "@flowops/workflow-engine";
-import type { Pool } from "pg";
+import { setTimeout as delay } from "node:timers/promises";
+import type { Pool, PoolClient } from "pg";
 import { GRAPH_MAX_DEPTH } from "./workflow-lock.js";
 
 // G1 da especificação (engine.md, seção 1), com o limiar da condição como texto: o
@@ -133,4 +134,78 @@ export async function totalVersions(pool: Pool): Promise<number> {
 		"select count(*)::int as total from workflow_versions",
 	);
 	return result.rows[0]?.total ?? -1;
+}
+
+// Espera comprovada
+// -----------------
+// Para parar uma operação depois que ela travou o workflow, uma conexão do teste
+// segura uma trava de tabela em modo SHARE: ela bloqueia INSERT e UPDATE, mas não
+// SELECT nem SELECT ... FOR UPDATE. Antes de soltar qualquer trava, o teste prova
+// com pg_blocking_pids quem espera por quem.
+
+// Prazo máximo para uma espera aparecer. A consulta se repete até lá; passou o
+// prazo, o teste reprova.
+const WAIT_DEADLINE_MS = 10_000;
+
+export async function backendPid(client: PoolClient): Promise<number> {
+	const result = await client.query<{ pid: number }>(
+		"select pg_backend_pid() as pid",
+	);
+	const pid = result.rows[0]?.pid;
+	if (pid === undefined) throw new Error("no backend pid");
+	return pid;
+}
+
+// Devolve o processo que espera por `blocker`. Exige exatamente um: a espera de
+// cada cenário é conhecida, e uma segunda indicaria um teste mal montado.
+export async function waiterOf(pool: Pool, blocker: number): Promise<number> {
+	const deadline = Date.now() + WAIT_DEADLINE_MS;
+	for (;;) {
+		const result = await pool.query<{ pid: number }>(
+			`select pid from pg_stat_activity
+			where pid <> pg_backend_pid() and $1 = any(pg_blocking_pids(pid))`,
+			[blocker],
+		);
+		if (result.rows.length > 1)
+			throw new Error(`more than one backend waits on ${blocker}`);
+		const pid = result.rows[0]?.pid;
+		if (pid !== undefined) return pid;
+		if (Date.now() > deadline)
+			throw new Error(`no backend waited on ${blocker} in time`);
+		// Intervalo entre consultas, não uma prova: a prova é a consulta acima.
+		await delay(10);
+	}
+}
+
+// Uma operação em segundo plano. A rejeição fica marcada como tratada para não
+// derrubar o processo se o teste falhar antes de esperar por ela.
+export function inBackground<T>(promise: Promise<T>): Promise<T> {
+	promise.catch(() => undefined);
+	return promise;
+}
+
+// Desfaz a transação aberta (soltando as travas) e devolve a conexão, mesmo que o
+// ROLLBACK falhe, sem esconder a falha.
+export async function rollbackAndRelease(client: PoolClient): Promise<void> {
+	try {
+		await client.query("rollback");
+	} finally {
+		client.release();
+	}
+}
+
+// Abre uma transação que segura `table` em modo SHARE.
+export async function lockTable(
+	pool: Pool,
+	table: "workflows" | "workflow_versions",
+): Promise<PoolClient> {
+	const client = await pool.connect();
+	try {
+		await client.query("begin");
+		await client.query(`lock table ${table} in share mode`);
+	} catch (error) {
+		await rollbackAndRelease(client);
+		throw error;
+	}
+	return client;
 }
