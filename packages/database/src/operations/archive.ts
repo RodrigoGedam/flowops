@@ -23,6 +23,7 @@ export function archiveWorkflow(
 			tx,
 			input.organizationId,
 			input.workflowId,
+			"update",
 		);
 		if (!workflow) return { ok: false, code: "workflow_not_found" };
 		// Arquivar de novo é sucesso: devolve a data original e não grava nada.

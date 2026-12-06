@@ -42,6 +42,7 @@ export function publishGraph(
 			tx,
 			input.organizationId,
 			input.workflowId,
+			"update",
 		);
 		if (!workflow) return { ok: false, code: "workflow_not_found" };
 		// O arquivamento vem antes da validação (ENG-P17): num workflow arquivado, a
@@ -75,6 +76,7 @@ export function publishDraft(
 			tx,
 			input.organizationId,
 			input.workflowId,
+			"update",
 		);
 		if (!workflow) return { ok: false, code: "workflow_not_found" };
 		// Antes de ler o rascunho: arquivado, nem um texto ilegível muda a resposta.

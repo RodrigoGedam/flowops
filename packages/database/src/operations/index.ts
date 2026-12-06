@@ -1,4 +1,5 @@
-// Subcaminho `@flowops/database/operations`: publicação, arquivamento e seed.
+// Subcaminho `@flowops/database/operations`: publicação, arquivamento, disparo e
+// seed.
 export { archiveWorkflow, type ArchiveWorkflowInput } from "./archive.js";
 export {
 	publishDraft,
@@ -11,14 +12,21 @@ export {
 	SEED_WORKFLOW_ID,
 	seedLocalData,
 } from "./seed.js";
+export { triggerWorkflow, type TriggerWorkflowInput } from "./trigger.js";
 export type {
 	ArchiveWorkflowResult,
+	FaultInjectionDisabled,
 	GraphInvalid,
 	GraphUnreadable,
+	InputInvalid,
+	InputTooLarge,
 	Published,
 	PublishDraftResult,
 	PublishGraphResult,
+	Triggered,
+	TriggerWorkflowResult,
 	WorkflowArchived,
 	WorkflowNotFound,
+	WorkflowNotPublished,
 } from "./results.js";
 export type { Database } from "./workflow-lock.js";

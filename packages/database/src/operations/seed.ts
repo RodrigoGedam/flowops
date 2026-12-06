@@ -73,6 +73,7 @@ export async function seedLocalData(db: Database): Promise<void> {
 			tx,
 			SEED_ORGANIZATION_ID,
 			SEED_WORKFLOW_ID,
+			"update",
 		);
 		if (!workflow)
 			throw new ProjectError(

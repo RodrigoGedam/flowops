@@ -1,5 +1,5 @@
-// Trava do workflow e transação comuns à publicação, ao arquivamento e ao seed
-// (ENG-P15 e ENG-P21).
+// Trava do workflow e transação comuns à publicação, ao arquivamento, ao seed e ao
+// disparo (ENG-P15 e ENG-P21).
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
@@ -77,13 +77,22 @@ export async function inReadCommitted<T>(
 	}
 }
 
-// Primeiro comando da transação, e sozinho: SELECT ... FOR UPDATE na linha do
-// workflow. Quem chega depois espera aqui até o commit de quem travou. Tudo o que
+// Força da trava (ENG-P15). Quem muda o workflow ou cria versão (publicação,
+// arquivamento, seed e, na 3.6b, o salvamento do rascunho) usa `update`. O disparo
+// e o reprocessamento usam `share`: duas travas FOR SHARE convivem, então disparos do
+// mesmo workflow não esperam um pelo outro; mas FOR SHARE e FOR UPDATE se excluem.
+// Assim, um disparo espera a publicação ou o arquivamento em curso, e o arquivamento
+// espera os disparos em curso confirmarem a execução.
+export type WorkflowLockStrength = "update" | "share";
+
+// Primeiro comando da transação, e sozinho: SELECT ... FOR UPDATE (ou FOR SHARE) na
+// linha do workflow. Quem chega depois espera aqui até o commit de quem travou, se as
+// duas travas se excluem. Tudo o que
 // depende do estado do workflow (rascunho, última versão) é lido num comando
 // seguinte, cujo snapshot já inclui o que foi confirmado durante a espera. Se o
 // rascunho ou o número viessem neste mesmo comando, seriam os de antes da espera.
-// O `archived_at` pode vir aqui: no READ COMMITTED, o FOR UPDATE relê a linha
-// travada depois da espera e devolve a versão confirmada dela.
+// O `archived_at` pode vir aqui: no READ COMMITTED, o FOR UPDATE e o FOR SHARE releem
+// a linha travada depois da espera e devolvem a versão confirmada dela.
 //
 // O filtro por organização faz parte da trava: um workflow de outra organização não
 // é encontrado e não fica travado. Sem linha, a operação devolve
@@ -93,6 +102,7 @@ export async function lockWorkflow(
 	tx: Transaction,
 	organizationId: string,
 	workflowId: string,
+	strength: WorkflowLockStrength,
 ): Promise<LockedWorkflow | undefined> {
 	const [row] = await tx
 		.select({ archivedAt: workflows.archivedAt })
@@ -103,6 +113,6 @@ export async function lockWorkflow(
 				eq(workflows.organizationId, organizationId),
 			),
 		)
-		.for("update");
+		.for(strength);
 	return row && { organizationId, workflowId, archivedAt: row.archivedAt };
 }

@@ -58,6 +58,14 @@ export function readGraphText(text: string): JsonReadResult {
 	return readJson(text, { mode: "document", maxDepth: GRAPH_MAX_DEPTH });
 }
 
+// O papel de quem chama o triggerWorkflow: ler o input antes, com o limite de 32
+// níveis (ENG-P14).
+export function readInput(text: string): JsonNode {
+	const result = readJson(text, { mode: "document", maxDepth: 32 });
+	if (!result.ok) throw new Error("fixture input is unreadable");
+	return result.node;
+}
+
 // O papel de quem chama o publishGraph: ler o texto antes, com o limite de 38.
 export function readGraph(text: string): JsonNode {
 	const result = readGraphText(text);
@@ -127,6 +135,25 @@ export async function workflowSnapshot(
 		[workflowId],
 	);
 	return result.rows[0]?.row ?? "(missing)";
+}
+
+// Total de linhas das tabelas que o disparo grava, em todo o banco: uma recusa não
+// muda nenhum deles.
+export async function triggerCounts(
+	pool: Pool,
+): Promise<{ executions: number; steps: number; jobs: number }> {
+	const result = await pool.query<{
+		executions: number;
+		steps: number;
+		jobs: number;
+	}>(
+		`select (select count(*) from executions)::int as executions,
+			(select count(*) from execution_steps)::int as steps,
+			(select count(*) from jobs)::int as jobs`,
+	);
+	const row = result.rows[0];
+	if (!row) throw new Error("no counts");
+	return row;
 }
 
 export async function totalVersions(pool: Pool): Promise<number> {
@@ -202,7 +229,7 @@ export async function rollbackAndRelease(client: PoolClient): Promise<void> {
 // Abre uma transação que segura `table` em modo SHARE.
 export async function lockTable(
 	pool: Pool,
-	table: "workflows" | "workflow_versions",
+	table: "workflows" | "workflow_versions" | "jobs",
 ): Promise<PoolClient> {
 	const client = await pool.connect();
 	try {
