@@ -95,7 +95,7 @@ Duas execuções simultâneas entram em fila: a segunda espera a primeira termin
 
 ## Uso por outros pacotes
 
-- `@flowops/database`: `createDatabase(url)` devolve `db`, `pool` e `close()`.
+- `@flowops/database`: `createDatabase(url)` devolve `db`, `pool` e `close()`. Toda conexão do pool recebe, ao ser aberta, um listener de `error` silencioso: uma queda com a conexão emprestada não derruba o processo, e a consulta rejeita.
 - `@flowops/database/operations`: publicação, arquivamento e seed (abaixo).
 - `@flowops/database/testing`: `startTestDatabase()` sobe um PostgreSQL descartável, publicado só em `127.0.0.1` e com senha aleatória, aplica as migrations e devolve `db`, `pool`, `connectionString`, `containerId` e `stop()`. Chame-o uma vez por arquivo de teste. Não funciona com Docker remoto.
 
@@ -117,7 +117,7 @@ O subcaminho `@flowops/database/operations` exporta as operações de banco do w
 - `faultInjectionEnabled` não tem padrão: quem chama lê o ambiente (ENG-F01).
 - Uma recusa esperada volta como valor (`ok: false`), com `code` igual a `workflow_not_found`, `workflow_archived`, `graph_unreadable` (só no `publishDraft`, com o `error` do leitor) ou `graph_invalid` (com os `errors` da validação). Nenhuma recusa grava algo.
 - Falha do banco é exceção. O erro do Drizzle traz a consulta e os parâmetros, inclusive o grafo: registre só o `safeErrorCode(error)`.
-- Cada operação pega a própria conexão do pool e a devolve sempre; depois de uma exceção, a conexão é descartada. Uma queda da conexão durante a operação vira só o aviso com o código, sem derrubar o processo.
+- Cada operação pega a própria conexão do pool e a devolve sempre; depois de uma exceção, a conexão é descartada. O primeiro erro é o que chega a quem chamou, e um `COMMIT` que o banco transforma em `ROLLBACK` vira exceção, nunca sucesso.
 - Arquivar de novo é sucesso e devolve a data original. Não há operação para desarquivar.
 
 `seedLocalData(db)` cria uma organização e um workflow fictícios, com os IDs fixos `SEED_ORGANIZATION_ID` e `SEED_WORKFLOW_ID`, e publica o G1 como versão 1. Rodar de novo, inclusive ao mesmo tempo, não duplica nada e não desfaz uma edição local do rascunho. Se a publicação for recusada (workflow do seed arquivado e sem versão), lança `ProjectError` e não grava nada. O comando que chama o seed é da 2.6b.

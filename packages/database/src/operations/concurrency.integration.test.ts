@@ -4,9 +4,10 @@
 // mas não SELECT nem SELECT ... FOR UPDATE. Antes de soltar qualquer trava, o teste
 // prova com pg_blocking_pids quem espera por quem.
 //
-// Limpeza: cada conexão do teste é protegida por um finally assim que é obtida. A
-// trava de tabela é solta primeiro, para as operações em espera terminarem; só
-// então as operações são aguardadas e as demais conexões, devolvidas.
+// Limpeza: cada conexão do teste é protegida por um finally assim que é obtida, e
+// tem um só caminho de limpeza (rollbackAndRelease). A trava de tabela é devolvida
+// primeiro, para as operações em espera terminarem; só então as operações são
+// aguardadas e as demais conexões, devolvidas.
 import type { Pool, PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase, type DatabaseConnection } from "../client.js";
@@ -33,12 +34,6 @@ import {
 } from "./integration-fixtures.js";
 
 const TEST_TIMEOUT_MS = 30_000;
-
-// Solta a trava de tabela sem devolver a conexão: o finally de fora a devolve.
-// Depois de um COMMIT do próprio teste, o ROLLBACK só gera um aviso.
-async function unlock(blocker: PoolClient): Promise<void> {
-	await blocker.query("rollback");
-}
 
 // Fixture do salvamento do rascunho (ENG-P19 e P21): trava e grava na mesma
 // transação. O salvamento real é da 3.6b.
@@ -144,11 +139,13 @@ describe("workflow lock", () => {
 			const blocker = await lockTable(pool, "workflow_versions");
 			let publishing: Promise<unknown> | undefined;
 			let saving: Promise<unknown> | undefined;
+			let saver: PoolClient | undefined;
 			try {
-				const saver = await pool.connect();
 				try {
+					saver = await pool.connect();
+					const connection: PoolClient = saver;
 					const blockerPid = await backendPid(blocker);
-					const saverPid = await backendPid(saver);
+					const saverPid = await backendPid(connection);
 
 					publishing = inBackground(
 						publishDraft(db, {
@@ -163,17 +160,17 @@ describe("workflow lock", () => {
 					saving = inBackground(
 						(async () => {
 							await lockForSave(
-								saver,
+								connection,
 								organizationId,
 								workflowId,
 							);
 							await writeDraft(
-								saver,
+								connection,
 								organizationId,
 								workflowId,
 								g1("90000"),
 							);
-							await saver.query("commit");
+							await connection.query("commit");
 						})(),
 					);
 					expect(await waiterOf(pool, publisherPid)).toBe(saverPid);
@@ -188,17 +185,17 @@ describe("workflow lock", () => {
 					expect(thresholdOf(version?.graph)).toBe(50000);
 					expect(await draftOf(pool, workflowId)).toBe(g1("90000"));
 				} finally {
-					// O salvamento espera pela publicação, que espera pela trava de tabela.
-					try {
-						await unlock(blocker);
-					} finally {
-						await publishing?.catch(() => undefined);
-						await saving?.catch(() => undefined);
-						await rollbackAndRelease(saver);
-					}
+					// Primeiro o bloqueador: a publicação espera por ele, e o salvamento
+					// espera pela publicação.
+					await rollbackAndRelease(blocker);
 				}
 			} finally {
-				await rollbackAndRelease(blocker);
+				try {
+					await publishing?.catch(() => undefined);
+					await saving?.catch(() => undefined);
+				} finally {
+					if (saver) await rollbackAndRelease(saver);
+				}
 			}
 		},
 		TEST_TIMEOUT_MS,

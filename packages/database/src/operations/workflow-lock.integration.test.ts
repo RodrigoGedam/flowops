@@ -1,11 +1,14 @@
 // Prova como o inReadCommitted trata a conexão em falhas (FLOW-23B-01): o BEGIN que
-// falha não prende a conexão, e o banco que derruba a conexão no meio de uma operação
-// não gera exceção não capturada. Cada caso usa um pool próprio, para contar as
+// falha não prende a conexão, o banco que derruba a conexão no meio de uma operação
+// não gera exceção não capturada, o primeiro erro é o que chega a quem chamou, e um
+// COMMIT que o banco transforma em ROLLBACK não vira sucesso. Cada caso usa um pool próprio, para contar as
 // conexões dele sem a interferência das conexões do teste.
+import { sql } from "drizzle-orm";
 import type { Pool, PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDatabase, type DatabaseConnection } from "../client.js";
-import { safeErrorCode } from "../errors.js";
+import { ProjectError, safeErrorCode } from "../errors.js";
+import { organizations } from "../schema/tables.js";
 import { closeWithin } from "../testing/close-within.js";
 import { startTestDatabase, type TestDatabase } from "../testing/index.js";
 import { publishGraph } from "./index.js";
@@ -21,6 +24,7 @@ import {
 	versionsOf,
 	waiterOf,
 } from "./integration-fixtures.js";
+import { inReadCommitted } from "./workflow-lock.js";
 
 const TEST_TIMEOUT_MS = 30_000;
 
@@ -36,6 +40,23 @@ function interceptConnections(
 		onConnect(client);
 		return client;
 	}) as Pool["connect"];
+}
+
+// Faz o COMMIT e o ROLLBACK desta conexão falharem, cada um com o próprio erro, sem
+// enviá-los ao banco. As demais consultas passam.
+function failCommitAndRollback(
+	client: PoolClient,
+	commitError: Error,
+	rollbackError: Error,
+): void {
+	const query = client.query.bind(client) as unknown as (
+		...args: unknown[]
+	) => Promise<unknown>;
+	client.query = ((...args: unknown[]) => {
+		if (args[0] === "commit") return Promise.reject(commitError);
+		if (args[0] === "rollback") return Promise.reject(rollbackError);
+		return query(...args);
+	}) as unknown as PoolClient["query"];
 }
 
 describe("inReadCommitted connection handling", () => {
@@ -162,9 +183,11 @@ describe("inReadCommitted connection handling", () => {
 				}
 
 				expect(uncaught).toEqual([]);
-				// O listener recebeu a queda da conexão (o socket fechado, que o pg emite
-				// como "error"); o 57P01 foi para a consulta em espera.
-				expect(reports).toHaveBeenCalled();
+				// O 57P01 foi para a consulta em espera. O fechamento do socket, que o pg
+				// emite como "error", cai no listener permanente da conexão (silencioso)
+				// se chega com ela emprestada, ou no do pool (um aviso) se chega depois
+				// do descarte. Nos dois casos, no máximo um aviso, só com o código.
+				expect(reports.mock.calls.length).toBeLessThanOrEqual(1);
 				for (const call of reports.mock.calls)
 					expect(call).toEqual([
 						expect.stringMatching(
@@ -182,6 +205,59 @@ describe("inReadCommitted connection handling", () => {
 				process.off("uncaughtException", onUncaught);
 				await closeWithin(own.close);
 			}
+		},
+		TEST_TIMEOUT_MS,
+	);
+
+	it(
+		"reports the COMMIT error when COMMIT and ROLLBACK both fail",
+		async () => {
+			const own = createDatabase(database.connectionString);
+			try {
+				const workflowId = await createWorkflow(
+					database.pool,
+					organizationId,
+				);
+				const commitError = new Error("fictitious COMMIT failure");
+				const rollbackError = new Error("fictitious ROLLBACK failure");
+				interceptConnections(own.pool, (client) =>
+					failCommitAndRollback(client, commitError, rollbackError),
+				);
+
+				await expect(publishOn(own.db, workflowId)).rejects.toBe(
+					commitError,
+				);
+			} finally {
+				await closeWithin(own.close);
+			}
+		},
+		TEST_TIMEOUT_MS,
+	);
+
+	it(
+		"does not report success when the operation swallowed an SQL error",
+		async () => {
+			let inserted: string | undefined;
+
+			const result = inReadCommitted(database.db, async (tx) => {
+				const [row] = await tx
+					.insert(organizations)
+					.values({ name: "Fictitious swallowed org" })
+					.returning({ id: organizations.id });
+				inserted = row?.id;
+				// O erro aborta a transação; a operação o engole e retorna normalmente.
+				await tx.execute(sql`select 1 / 0`).catch(() => undefined);
+				return "returned normally";
+			});
+
+			// O banco respondeu ao COMMIT com ROLLBACK: nada foi gravado.
+			await expect(result).rejects.toBeInstanceOf(ProjectError);
+			const rows = await database.pool.query(
+				"select 1 from organizations where id = $1",
+				[inserted],
+			);
+			expect(inserted).toBeDefined();
+			expect(rows.rows).toEqual([]);
 		},
 		TEST_TIMEOUT_MS,
 	);

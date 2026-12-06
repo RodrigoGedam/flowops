@@ -55,6 +55,14 @@ export function assertNoDriverEnvironment(
 	}
 }
 
+// Listener permanente de cada conexão do pool. Não faz nada de propósito: numa
+// conexão ociosa, o pool já avisa pelo reportConnectionError, e um aviso aqui sairia
+// em dobro; numa conexão em uso, a consulta ativa (ou a seguinte) rejeita, e quem
+// chamou recebe o erro. Ele só impede que o "error" sem listener derrube o processo.
+function ignoreClientError(): void {
+	// Intencionalmente vazio (veja acima).
+}
+
 export function createDatabase(connectionString: string) {
 	assertNoDriverEnvironment();
 	// O pool reaproveita conexões. Quem o cria precisa chamar close() para o processo terminar.
@@ -64,6 +72,14 @@ export function createDatabase(connectionString: string) {
 	// trata o evento "error" como exceção e derruba o processo. O pool descarta a
 	// conexão quebrada e abre outra na próxima consulta.
 	pool.on("error", reportConnectionError);
+	// O pool tira da conexão o próprio listener de "error" enquanto ela está
+	// emprestada, e isso acontece antes de entregar a conexão a quem pediu: um "error"
+	// nesse intervalo, sem listener, viraria exceção não capturada. O evento "connect"
+	// é emitido de forma síncrona para cada conexão nova, antes dessa retirada, e o
+	// listener registrado aqui fica na conexão até o fim dela.
+	pool.on("connect", (client) => {
+		client.on("error", ignoreClientError);
+	});
 	return {
 		db: drizzle({ client: pool }),
 		pool,

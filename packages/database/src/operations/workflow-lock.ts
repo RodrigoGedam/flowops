@@ -2,11 +2,20 @@
 // (ENG-P15 e ENG-P21).
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { reportConnectionError, type DatabaseConnection } from "../client.js";
+import type { PoolClient } from "pg";
+import type { DatabaseConnection } from "../client.js";
+import { ProjectError } from "../errors.js";
 import { workflows } from "../schema/tables.js";
 
 export type Database = DatabaseConnection["db"];
-export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+// Um Drizzle sobre uma conexão só: as consultas da operação rodam todas nela, dentro
+// da transação que o inReadCommitted abriu.
+function connectionDatabase(client: PoolClient) {
+	return drizzle({ client });
+}
+
+export type Transaction = ReturnType<typeof connectionDatabase>;
 
 // Profundidade máxima do grafo recebido, no rascunho ou na publicação direta
 // (ENG-L02 e ENG-P20).
@@ -25,54 +34,46 @@ export type LockedWorkflow = {
 // PostgreSQL ainda recusaria a trava de uma linha alterada, com 40001). O padrão do
 // banco pode ter sido trocado, então não dependemos dele.
 //
-// A conexão é pega do pool aqui, e não pelo db.transaction do Drizzle, por três
-// motivos (Drizzle 0.45.4 e pg-pool 3.14.0):
-// - o Drizzle roda o BEGIN fora do try: se ele falhar, a conexão nunca volta ao pool;
-// - enquanto a conexão está emprestada, o pool tira dela o listener de "error". Se o
-//   banco cair nesse meio-tempo, o pg emite "error" sem ninguém ouvindo, e o Node
-//   trata isso como exceção não capturada, que derruba o processo;
-// - se o ROLLBACK também falhar, o Drizzle lança o erro do ROLLBACK no lugar do
-//   erro original, que é o que explica a falha.
+// A conexão é pega do pool aqui, e BEGIN, COMMIT e ROLLBACK são enviados por este
+// helper, e não pelo db.transaction do Drizzle 0.45.4, porque ele roda o BEGIN fora
+// do try (a conexão não voltaria ao pool) e, se o COMMIT ou a operação falham e o
+// ROLLBACK também, lança o erro do ROLLBACK no lugar do primeiro. O listener de
+// "error" de cada conexão é registrado no createDatabase, ao abri-la.
 export async function inReadCommitted<T>(
 	db: Database,
 	run: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
 	const client = await db.$client.connect();
-	// O mesmo aviso do pool: só o código do erro, nunca a mensagem nem o objeto.
-	client.on("error", reportConnectionError);
 	let failed = false;
 	try {
-		let runFailed = false;
-		let runError: unknown;
+		await client.query("begin isolation level read committed");
+		let result: T;
 		try {
-			// Um Drizzle sobre esta conexão só: a transação dele roda nela, sem pegar
-			// outra do pool.
-			return await drizzle({ client }).transaction(
-				async (tx) => {
-					try {
-						return await run(tx);
-					} catch (error) {
-						runFailed = true;
-						runError = error;
-						throw error;
-					}
-				},
-				{ isolationLevel: "read committed" },
-			);
+			result = await run(connectionDatabase(client));
+			const commit = await client.query("commit");
+			// Numa transação abortada (um erro de SQL que a operação engoliu), o
+			// PostgreSQL responde ao COMMIT com ROLLBACK, sem erro. Nada foi gravado:
+			// devolver sucesso seria mentir.
+			if (commit.command !== "COMMIT")
+				throw new ProjectError(
+					"a transação foi desfeita pelo banco no COMMIT.",
+				);
 		} catch (error) {
-			failed = true;
-			// Falhou dentro da operação: vale o erro dela, mesmo que o ROLLBACK
-			// também tenha falhado. Falhou no BEGIN ou no COMMIT: vale o erro deles.
-			throw runFailed ? runError : error;
+			// Solta as travas antes de rejeitar. Se o ROLLBACK também falhar, a falha
+			// é ignorada: a conexão será descartada, e o servidor desfaz a transação
+			// ao perdê-la. O primeiro erro é o que chega a quem chamou.
+			await client.query("rollback").catch(() => undefined);
+			throw error;
 		}
+		return result;
+	} catch (error) {
+		failed = true;
+		throw error;
 	} finally {
 		// Uma exceção pode ter deixado a conexão num estado desconhecido (caída, ou
 		// no meio de uma transação): release(true) a descarta. Uma recusa esperada
-		// volta como valor, e a conexão volta ao pool. O release recoloca, de forma
-		// síncrona, o listener do pool antes de o nosso sair: a conexão nunca fica
-		// sem listener, e uma conexão reaproveitada não acumula os nossos.
+		// volta como valor, e a conexão volta ao pool.
 		client.release(failed);
-		client.removeListener("error", reportConnectionError);
 	}
 }
 

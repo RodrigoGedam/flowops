@@ -92,10 +92,16 @@ describe("database", () => {
 		);
 	});
 
-	it("survives the loss of an idle connection", async () => {
+	it("survives the loss of an idle connection with a single report", async () => {
 		const log = vi.spyOn(console, "error").mockImplementation(() => {});
 		const other = createDatabase(database.connectionString);
 		try {
+			// O fim da conexão que vai ficar parada no outro pool.
+			const ended = new Promise<void>((resolve) => {
+				other.pool.on("connect", (client) => {
+					client.once("end", () => resolve());
+				});
+			});
 			const backend = await other.pool.query<{ pid: number }>(
 				"select pg_backend_pid() as pid",
 			);
@@ -103,16 +109,48 @@ describe("database", () => {
 			await database.pool.query("select pg_terminate_backend($1)", [
 				backend.rows[0]?.pid,
 			]);
+			await ended;
 
-			await vi.waitFor(() => {
-				expect(log).toHaveBeenCalledWith(
-					"database: erro de conexão (código: 57P01)",
-				);
-			});
+			// Um só aviso: o do pool. O listener permanente da conexão é silencioso.
+			expect(log.mock.calls).toEqual([
+				["database: erro de conexão (código: 57P01)"],
+			]);
 			await expect(other.pool.query("select 1")).resolves.toBeDefined();
 		} finally {
 			await other.close();
 			log.mockRestore();
+		}
+	});
+
+	it("does not throw when a new connection emits an error on delivery", async () => {
+		const other = createDatabase(database.connectionString);
+		try {
+			// No connect com callback, o pool entrega a conexão de forma síncrona, logo
+			// depois de tirar dela o próprio listener de "error". Emitir aqui, antes de
+			// qualquer consulta, testa esse intervalo.
+			const threw = await new Promise<boolean>((resolve, reject) => {
+				other.pool.connect((error, client, done) => {
+					if (error || !client) {
+						reject(error ?? new Error("no client"));
+						return;
+					}
+					let thrown = false;
+					try {
+						client.emit(
+							"error",
+							new Error("fictitious delivery error"),
+						);
+					} catch {
+						thrown = true;
+					}
+					done(true);
+					resolve(thrown);
+				});
+			});
+
+			expect(threw).toBe(false);
+		} finally {
+			await other.close();
 		}
 	});
 

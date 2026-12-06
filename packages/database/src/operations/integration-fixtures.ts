@@ -184,13 +184,18 @@ export function inBackground<T>(promise: Promise<T>): Promise<T> {
 	return promise;
 }
 
-// Desfaz a transação aberta (soltando as travas) e devolve a conexão, mesmo que o
-// ROLLBACK falhe, sem esconder a falha.
+// Desfaz a transação aberta (soltando as travas) e devolve a conexão. Se o ROLLBACK
+// falhar, a conexão é descartada, para não voltar ao pool no meio de uma transação,
+// e a falha chega ao teste.
 export async function rollbackAndRelease(client: PoolClient): Promise<void> {
+	let failed = false;
 	try {
 		await client.query("rollback");
+	} catch (error) {
+		failed = true;
+		throw error;
 	} finally {
-		client.release();
+		client.release(failed);
 	}
 }
 
