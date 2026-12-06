@@ -7,12 +7,17 @@
 			"types": "./dist/client.d.ts",
 			"default": "./dist/client.js"
 		},
+		"./operations": {
+			"types": "./dist/operations/index.d.ts",
+			"default": "./dist/operations/index.js"
+		},
 		"./testing": {
 			"types": "./dist/testing/index.d.ts",
 			"default": "./dist/testing/index.js"
 		}
 	},
 	"dependencies": {
+		"@flowops/workflow-engine": "workspace:*",
 		"drizzle-orm": "0.45.4",
 		"pg": "8.23.1"
 	},

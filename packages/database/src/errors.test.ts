@@ -24,12 +24,18 @@ describe("safeErrorCode", () => {
 		expect(safeErrorCode(local(code))).toBe(code);
 	});
 
-	it.each(["23502", "23505", "42P01", "57P01", "08006", "28P01", "3D000"])(
-		"keeps the known SQLSTATE %s",
-		(code) => {
-			expect(safeErrorCode(fromServer(code))).toBe(code);
-		},
-	);
+	it.each([
+		"23502",
+		"23505",
+		"42P01",
+		"57P01",
+		"08006",
+		"28P01",
+		"3D000",
+		"IM001",
+	])("keeps the known SQLSTATE %s", (code) => {
+		expect(safeErrorCode(fromServer(code))).toBe(code);
+	});
 
 	it("keeps an SQLSTATE sent by the server, also when wrapped", () => {
 		const wrapped = new Error("wrapper", { cause: fromServer("42P01") });

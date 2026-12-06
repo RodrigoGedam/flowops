@@ -1,0 +1,136 @@
+// Dados fictícios e consultas de apoio dos testes de integração das operações. Os
+// testes gravam por SQL direto, para não depender das operações que provam.
+import {
+	readJson,
+	type JsonNode,
+	type JsonReadResult,
+} from "@flowops/workflow-engine";
+import type { Pool } from "pg";
+import { GRAPH_MAX_DEPTH } from "./workflow-lock.js";
+
+// G1 da especificação (engine.md, seção 1), com o limiar da condição como texto: o
+// token vai como foi escrito, e `extraValue` acrescenta um campo literal à
+// transformação.
+export function g1(threshold = "50000", extraValue?: string): string {
+	const extra =
+		extraValue === undefined ? "" : `, "k": { "value": ${extraValue} }`;
+	return `{
+	"schemaVersion": 1,
+	"nodes": [
+		{ "id": "t", "type": "manual_trigger", "config": {} },
+		{ "id": "is_priority", "type": "condition", "config": { "path": "order.total_cents", "operator": ">", "value": ${threshold} } },
+		{ "id": "set_priority", "type": "transform", "config": { "mapping": { "orderId": { "path": "order.id" }, "priority": { "value": "high" }${extra} } } }
+	],
+	"edges": [
+		{ "id": "e1", "source": "t", "target": "is_priority" },
+		{ "id": "e2", "source": "is_priority", "target": "set_priority", "sourceOutput": "true" }
+	]
+}`;
+}
+
+// G2 da especificação: falha controlada com n = 2.
+export const G2 = `{
+	"schemaVersion": 1,
+	"nodes": [
+		{ "id": "t", "type": "manual_trigger", "config": {} },
+		{ "id": "flaky", "type": "fault_injection", "config": { "fail_first_n_attempts": 2 } },
+		{ "id": "after", "type": "transform", "config": { "mapping": { "status": { "value": "ok" } } } }
+	],
+	"edges": [
+		{ "id": "e1", "source": "t", "target": "flaky" },
+		{ "id": "e2", "source": "flaky", "target": "after" }
+	]
+}`;
+
+// Exemplo da ENG-V24: ciclo entre `a` e `b`.
+export const CYCLE = `{
+	"schemaVersion": 1,
+	"nodes": [
+		{ "id": "t", "type": "manual_trigger", "config": {} },
+		{ "id": "a", "type": "transform", "config": { "mapping": { "k": { "value": 1 } } } },
+		{ "id": "b", "type": "transform", "config": { "mapping": { "k": { "value": 2 } } } }
+	],
+	"edges": [{ "id": "e1", "source": "a", "target": "b" }, { "id": "e2", "source": "b", "target": "a" }]
+}`;
+
+export function readGraphText(text: string): JsonReadResult {
+	return readJson(text, { mode: "document", maxDepth: GRAPH_MAX_DEPTH });
+}
+
+// O papel de quem chama o publishGraph: ler o texto antes, com o limite de 38.
+export function readGraph(text: string): JsonNode {
+	const result = readGraphText(text);
+	if (!result.ok) throw new Error("fixture graph is unreadable");
+	return result.node;
+}
+
+async function insertReturningId(
+	pool: Pool,
+	query: string,
+	params: unknown[],
+): Promise<string> {
+	const result = await pool.query<{ id: string }>(query, params);
+	const id = result.rows[0]?.id;
+	if (id === undefined) throw new Error("insert returned no id");
+	return id;
+}
+
+export function createOrganization(pool: Pool): Promise<string> {
+	return insertReturningId(
+		pool,
+		"insert into organizations (name) values ('Fictitious Org') returning id",
+		[],
+	);
+}
+
+export function createWorkflow(
+	pool: Pool,
+	organizationId: string,
+	draftGraph: string = g1(),
+): Promise<string> {
+	return insertReturningId(
+		pool,
+		`insert into workflows (organization_id, name, draft_graph, draft_layout)
+		values ($1, 'Fictitious workflow', $2, '{}') returning id`,
+		[organizationId, draftGraph],
+	);
+}
+
+export type VersionRow = {
+	id: string;
+	organization_id: string;
+	number: number;
+	graph: unknown;
+};
+
+export async function versionsOf(
+	pool: Pool,
+	workflowId: string,
+): Promise<VersionRow[]> {
+	const result = await pool.query<VersionRow>(
+		`select id, organization_id, number, graph from workflow_versions
+		where workflow_id = $1 order by number`,
+		[workflowId],
+	);
+	return result.rows;
+}
+
+// A linha do workflow como texto, com os instantes em microssegundos: compara o
+// estado antes e depois de uma operação sem perder precisão.
+export async function workflowSnapshot(
+	pool: Pool,
+	workflowId: string,
+): Promise<string> {
+	const result = await pool.query<{ row: string }>(
+		"select row(w.*)::text as row from workflows w where id = $1",
+		[workflowId],
+	);
+	return result.rows[0]?.row ?? "(missing)";
+}
+
+export async function totalVersions(pool: Pool): Promise<number> {
+	const result = await pool.query<{ total: number }>(
+		"select count(*)::int as total from workflow_versions",
+	);
+	return result.rows[0]?.total ?? -1;
+}

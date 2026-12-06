@@ -10,7 +10,8 @@ export class ProjectError extends Error {
 // caracteres não basta, porque um servidor (ou quem esteja no caminho) pode
 // inventar um código válido no formato e levar texto dele para o diagnóstico.
 // Códigos do apêndice A da documentação do PostgreSQL, os que este projeto
-// espera ver ao conectar e migrar. Para incluir outro, acrescente aqui.
+// espera ver ao conectar, migrar e operar, e os códigos próprios do projeto.
+// Para incluir outro, acrescente aqui.
 const KNOWN_SQLSTATES: ReadonlySet<string> = new Set([
 	// Classe 08: conexão.
 	"08000",
@@ -51,6 +52,9 @@ const KNOWN_SQLSTATES: ReadonlySet<string> = new Set([
 	"57P01",
 	"57P02",
 	"57P03",
+	// Classe IM: própria do projeto, recusa de alterar ou apagar uma versão publicada
+	// (trigger da migration 0002, ENG-P02).
+	"IM001",
 ]);
 
 // Erro local de rede: só passam estes códigos.

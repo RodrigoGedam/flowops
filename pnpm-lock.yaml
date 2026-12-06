@@ -249,6 +249,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@flowops/workflow-engine':
+        specifier: workspace:*
+        version: link:../workflow-engine
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -278,6 +281,8 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+
+  packages/workflow-engine: {}
 
 packages:
 

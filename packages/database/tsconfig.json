@@ -10,5 +10,7 @@
 		// Isto pula só a checagem de arquivos .d.ts; o nosso código segue em strict.
 		"skipLibCheck": true
 	},
-	"include": ["src/**/*.ts"]
+	"include": ["src/**/*.ts"],
+	// As operações de publicação usam o leitor e a validação do motor.
+	"references": [{ "path": "../workflow-engine" }]
 }
