@@ -1,9 +1,19 @@
-// Publicação de um grafo já lido (ENG-P01, P02, P15 e P17).
-import { validateGraph, type JsonNode } from "@flowops/workflow-engine";
-import { and, eq, sql } from "drizzle-orm";
-import { workflowVersions } from "../schema/tables.js";
-import type { GraphInvalid, Published, PublishGraphResult } from "./results.js";
+// Publicação de um grafo já lido e do rascunho (ENG-P01, P02, P15, P17 e P21).
 import {
+	readJson,
+	validateGraph,
+	type JsonNode,
+} from "@flowops/workflow-engine";
+import { and, eq, sql } from "drizzle-orm";
+import { workflows, workflowVersions } from "../schema/tables.js";
+import type {
+	GraphInvalid,
+	Published,
+	PublishDraftResult,
+	PublishGraphResult,
+} from "./results.js";
+import {
+	GRAPH_MAX_DEPTH,
 	inReadCommitted,
 	lockWorkflow,
 	type Database,
@@ -43,6 +53,59 @@ export function publishGraph(
 			tx,
 			workflow,
 			input.graph,
+			input.faultInjectionEnabled,
+		);
+	});
+}
+
+export type PublishDraftInput = {
+	organizationId: string;
+	workflowId: string;
+	faultInjectionEnabled: boolean;
+};
+
+// Publica o rascunho salvo, na ordem da ENG-P21: trava, arquivamento, leitura do
+// texto, leitor, validação e gravação.
+export function publishDraft(
+	db: Database,
+	input: PublishDraftInput,
+): Promise<PublishDraftResult> {
+	return inReadCommitted(db, async (tx) => {
+		const workflow = await lockWorkflow(
+			tx,
+			input.organizationId,
+			input.workflowId,
+		);
+		if (!workflow) return { ok: false, code: "workflow_not_found" };
+		// Antes de ler o rascunho: arquivado, nem um texto ilegível muda a resposta.
+		if (workflow.archivedAt !== null)
+			return { ok: false, code: "workflow_archived" };
+
+		// O rascunho é lido só agora, num comando seguinte à trava. Se outro salvamento
+		// travou primeiro, este comando já vê o texto que ele confirmou; um texto lido
+		// antes da trava seria o de antes do salvamento.
+		const [draft] = await tx
+			.select({ graph: workflows.draftGraph })
+			.from(workflows)
+			.where(
+				and(
+					eq(workflows.id, workflow.workflowId),
+					eq(workflows.organizationId, workflow.organizationId),
+				),
+			);
+		if (!draft) throw new Error("the locked workflow has no row");
+
+		// O mesmo leitor da publicação direta (ENG-L01), com o limite de 38 (P20).
+		const read = readJson(draft.graph, {
+			mode: "document",
+			maxDepth: GRAPH_MAX_DEPTH,
+		});
+		if (!read.ok)
+			return { ok: false, code: "graph_unreadable", error: read.error };
+		return publishLocked(
+			tx,
+			workflow,
+			read.node,
 			input.faultInjectionEnabled,
 		);
 	});

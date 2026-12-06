@@ -1,6 +1,11 @@
 // Subcaminho `@flowops/database/operations`: operações de publicação e arquivamento.
 export { archiveWorkflow, type ArchiveWorkflowInput } from "./archive.js";
-export { publishGraph, type PublishGraphInput } from "./publish.js";
+export {
+	publishDraft,
+	publishGraph,
+	type PublishDraftInput,
+	type PublishGraphInput,
+} from "./publish.js";
 export type {
 	ArchiveWorkflowResult,
 	GraphInvalid,
