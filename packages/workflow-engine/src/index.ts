@@ -36,6 +36,7 @@ export type {
 	TransformField,
 } from "./graph/types.js";
 export { checkInputContent, type InputContentError } from "./input/content.js";
+export { prepareInput, type PrepareInputResult } from "./input/prepare.js";
 export type { JsonReadError, JsonReadScope } from "./reader/errors.js";
 export type { JsonNode } from "./reader/nodes.js";
 export {
