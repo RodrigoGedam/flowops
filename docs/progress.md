@@ -1144,3 +1144,40 @@
 - **Worker:** Codex GPT-6.2 Sol high, pedido e observado.
 - **Último commit verde:** `fba1ab7`.
 - **Estado:** concluído e validado.
+
+## 2.3a — Schema e constraints
+
+- **Data** 06/12/2026.
+- **Fase / ID** Etapa 2 / 2.3a.
+- **Branch e commits** `etapa/2.3a-schema-e-constraints`, criada sobre a `main` em `026aa02`. Os commits são `5631457` (schema, migrations e remoção da canária), `f348564` (testes de constraints e de imutabilidade) e `2ec5f5e` (comparação de catálogo), seguidos por este commit de documentação.
+- **Objetivo e aceite** Criar as seis tabelas do MVP com as invariantes no próprio banco (FKs compostas por organização, `CHECK`, versão imutável, rascunho em `text` e versão em `jsonb`), remover a tabela canária e ampliar a comparação de catálogo (R2-04 e R2-05). A [ordem aprovada](work-orders/2.3a.md) define os doze aceites.
+- **Alterações realizadas**
+    - `src/schema/tables.ts` substitui o `src/schema.ts`; `drizzle.config.ts` e `check-migrations.ts` apontam para ele.
+    - `0001_create_workflow_and_execution_schema` (gerada pelo `drizzle-kit`) remove `database_canary` e cria tabelas, únicas, FKs, índices e `CHECK`. `0002_add_version_immutability_and_reprocess_fk` (`generate --custom`) cria a FK de `reprocessed_from` com `ON DELETE SET NULL (reprocessed_from)`, a função `workflow_versions_reject_change()` e dois triggers (`FL001`). A `0000` não foi tocada.
+    - `schema-constraints.integration.test.ts` (78 testes) e `schema-catalog.integration.test.ts` (29 testes, com a comparação ampliada, a lista dos objetos da migration própria, 14 adulterações e o caso do enum).
+    - `migrate.integration.test.ts` e `database.integration.test.ts` sem a canária.
+    - README do pacote, nota técnica e índice atualizados.
+- **Arquivos relevantes** `packages/database/` (`src/schema/tables.ts`, `migrations/0001*` e `0002*`, `drizzle.config.ts`, `src/check-migrations.ts` e os três testes de integração), `docs/technical/2.3a-schema-e-constraints.md`, `docs/technical/README.md` e este handoff.
+- **Decisões e ADRs** Sem ADR novo e sem dependência nova. Aplicam-se os ADRs 0005, 0006 e 0008. Decisões na [nota técnica](technical/2.3a-schema-e-constraints.md).
+- **Troca nos testes de `migrate.integration.test.ts`** As duas checagens "nada foi aplicado" (antes nas linhas 313 e 455) deixaram de olhar só `database_canary` e passaram a exigir a ausência de `public.database_canary` e de `public.organizations` (`noMigratedTables`). Dois testes de sanidade provam a checagem: ela vê `organizations` num banco migrado e detecta a canária criada sozinha.
+- **Desvios da ordem**
+    - O `drizzle-kit generate` pergunta se cada tabela nova é uma criação ou a renomeação da canária removida, e exige um terminal para responder. Gerei a `0001` com um pré-carregador local de Node (fora do repositório, no diretório temporário da sessão) que simula o terminal e responde "criar". A migration gerada é a saída normal do gerador; o `db:check` confere que o snapshot bate com o schema.
+    - `executions` tem um índice só, `executions_version_idx (organization_id, workflow_id, version_id)`, que serve às duas FKs compostas (a primeira é prefixo da segunda). A regra da ordem (índice com as colunas da FK no início) fica atendida; não há um índice separado só para a primeira.
+    - Testes além dos pedidos: o que confere as seis tabelas e a ausência da canária, o que exige que todo `CHECK` do schema tenha um caso recusado, a quarta variação do enum (mesmo nome em outro schema) e as 14 adulterações aplicadas em transação.
+    - `FL001` fica na faixa de classes que o SQL reserva ao padrão (a letra `F`); o PostgreSQL não usa a classe `FL`. Mantido como a ordem manda; registrado na nota técnica.
+- **Documento técnico** [2.3a — Schema e constraints](technical/2.3a-schema-e-constraints.md), listado em `docs/technical/README.md`.
+- **Worker e revisor** Claude Sonnet 5.5 high pedido (ordem); observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão. Inspetor previsto: GPT-6.2 Sol high, em sessão nova; ainda não executado.
+- **Comandos de validação e resultados reais**
+    - Antes dos três commits de código, `index`, `identity` e `message` saíram com 0; depois de cada commit, `history` saiu com 0 (leva cerca de 70 s no Windows). As mensagens começam sem BOM. A formatação usou `bash scripts/format-check.sh --write -- <arquivos>`, `git add` de novo e `pnpm format:check` com 0.
+    - Clone limpo (diretório temporário do sistema, com `cp .env.example .env`) de **`2ec5f5e`**, o último commit de código, todos com 0: `pnpm install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (801 aprovados e 2 pulados), `build`, `db:check`, o autoteste da higiene e `history`. `test:integration`: 142 aprovados e 3 pulados (os três de link simbólico, que rodam no CI Linux e já eram pulados antes). No projeto Compose `flowops-proof-2-3a`: `up -d --wait`, `db:migrate` duas vezes (seis tabelas, sem a canária) e `down -v`, todos com 0, sem contêiner nem volume restante.
+    - Erros propositais no catálogo, feitos em migration editada à mão e desfeitos com `git checkout`, rodando `schema-catalog.integration.test.ts` (saída 1 em cada): remover o `CHECK` `executions_status_check` (3 falhas); acrescentar `'canceled'` à lista desse `CHECK` (1); remover a FK `executions_version_fk` (2); trocar o `CASCADE` de `execution_steps_execution_fk` por `NO ACTION` (1); remover o índice `step_attempts_step_idx` (2); remover o trigger `workflow_versions_immutable_row_trg` (3); trocar o corpo da função por `RETURN OLD` mantendo os triggers (1).
+    - Não executados: `gh pr checks` e `pnpm audit`. Nada de push, PR ou merge.
+- **Último commit verde** `2ec5f5e` é o último commit de código provado. O `worker_done` registra o hash do HEAD com a documentação e os resultados do clone limpo desse HEAD.
+- **Pendências, riscos e limitações**
+    - Inspeção independente e aprovação final do Rodrigo pendentes.
+    - Para a 2.4a e a 3.4b: o Drizzle grava um `null` do JavaScript como `NULL` do SQL. O disparo precisa gravar o JSON `null` em `executions.input`, e o reprocessamento (ENG-R02) precisa copiá-lo em SQL; as duas ordens devem prever um teste com input `null`.
+    - Para a 2.3b: o `src/errors.ts` só aceita SQLSTATE de uma lista; `FL001` ainda não está nela. `23503`, `23505` e `23514` trazem o nome da restrição em `error.constraint`.
+    - Testes das próximas subetapas não limpam o banco com `TRUNCATE`: o trigger da versão recusa `TRUNCATE ... CASCADE`.
+    - A comparação de catálogo depende do formato de `pg_get_triggerdef` e `pg_get_indexdef` do PostgreSQL 18.7.
+- **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
+- **Estado** em andamento.

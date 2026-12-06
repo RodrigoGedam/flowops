@@ -2,9 +2,20 @@
 
 Schema, migrations e conexão com o PostgreSQL, usando Drizzle. As decisões e as limitações estão na [nota técnica 1.4](../../docs/technical/1.4-banco-e-migrations.md).
 
-## Tabela canária
+## Tabelas
 
-`database_canary` existe só para provar o fluxo schema → migration → banco e o `uuidv7()`. **Remova-a na subetapa 2.3a**, quando entrar o schema real: apague a definição em `src/schema.ts`, gere a migration de remoção, ajuste o teste de integração e esta seção. A migration `0000` continua no histórico.
+O schema fica num único arquivo, `src/schema/tables.ts`. Seis tabelas, todas com `id` UUIDv7 gerado pelo banco e `created_at`:
+
+| Tabela              | Para quê                                                             |
+| ------------------- | -------------------------------------------------------------------- |
+| `organizations`     | Organização (mínima; usuários e memberships entram na 3.1).          |
+| `workflows`         | Workflow, com o rascunho (`draft_graph` e `draft_layout`) em `text`. |
+| `workflow_versions` | Versão publicada, em `jsonb`, imutável (trigger).                    |
+| `executions`        | Execução de uma versão, com o input em `jsonb`.                      |
+| `execution_steps`   | Uma etapa por nó e execução.                                         |
+| `step_attempts`     | Tentativas de uma etapa (no máximo 4).                               |
+
+As decisões, as invariantes e as limitações estão na [nota técnica 2.3a](../../docs/technical/2.3a-schema-e-constraints.md). A tabela canária da 1.4 foi removida pela migration `0001`; a `0000` continua no histórico.
 
 ## Banco local
 
@@ -48,12 +59,18 @@ Depois rode `docker compose up -d --wait` outra vez. Uma `DATABASE_URL` ou `POST
 
 ## Mudar o schema
 
-1. Edite `src/schema.ts`.
-2. Gere a migration com um nome descritivo: `pnpm --filter @flowops/database exec drizzle-kit generate --name=<nome>`.
+1. Edite `src/schema/tables.ts`. Toda FK, única, `CHECK` e índice tem nome explícito, com no máximo 63 bytes (`<tabela>_<papel>_<tipo>`, com `fk`, `key`, `check` ou `idx` no fim).
+2. Gere a migration com um nome descritivo: `pnpm --filter @flowops/database exec drizzle-kit generate --name=<nome>`. Se o gerador perguntar se uma tabela foi criada ou renomeada, ele exige um terminal; no CI, o `db:check` não faz essa pergunta, porque compara com o snapshot já gerado.
 3. Revise o SQL em `migrations/`.
 4. Adicione tudo ao índice (`git add`) e rode `pnpm db:check`.
 
-Não use `drizzle-kit push`: ele altera o banco sem deixar migration. Não edite nem apague uma migration já aplicada; crie outra. O `db:check` não lê o SQL: uma edição à mão em tabelas, colunas ou chave primária aparece no `pnpm test:integration`.
+### Migration SQL própria
+
+O que o schema do Drizzle não descreve vai numa migration escrita à mão: hoje, a FK de `reprocessed_from` (com `ON DELETE SET NULL (reprocessed_from)`), a função e os triggers que tornam a versão imutável. Gere o arquivo vazio com `pnpm --filter @flowops/database exec drizzle-kit generate --custom --name=<nome>` e escreva o SQL nele. Depois, acrescente o objeto à lista explícita de `src/schema-catalog.integration.test.ts`: sem isso o teste de catálogo reprova, por haver um objeto fora do schema.
+
+Não use `drizzle-kit push`: ele altera o banco sem deixar migration. Não edite nem apague uma migration já aplicada; crie outra. O `db:check` não lê o SQL. O `pnpm test:integration` compara o banco migrado com o schema: colunas, chave primária, únicas, FKs (com as ações de `ON DELETE`), `CHECK` e índices. Uma edição à mão em qualquer um deles reprova o teste.
+
+Nos testes, não limpe o banco com `TRUNCATE`: use `begin` e `rollback`, ou um banco novo. O trigger da versão imutável recusa o `TRUNCATE ... CASCADE` de `workflows` e de `workflow_versions`.
 
 ### O `db:migrate` recusou o histórico
 

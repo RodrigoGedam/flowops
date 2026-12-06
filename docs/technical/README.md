@@ -12,3 +12,4 @@
 - [2.2a1 — Caminhos e condição](2.2a1-caminhos-e-condicao.md)
 - [2.2a2 — Transformação, saída e executeStep](2.2a2-transformacao-e-execucao.md)
 - [2.2b — Estados e planejamento](2.2b-estados-e-planejamento.md)
+- [2.3a — Schema e constraints](2.3a-schema-e-constraints.md)
