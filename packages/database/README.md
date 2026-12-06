@@ -96,11 +96,30 @@ Duas execuções simultâneas entram em fila: a segunda espera a primeira termin
 ## Uso por outros pacotes
 
 - `@flowops/database`: `createDatabase(url)` devolve `db`, `pool` e `close()`.
+- `@flowops/database/operations`: publicação, arquivamento e seed (abaixo).
 - `@flowops/database/testing`: `startTestDatabase()` sobe um PostgreSQL descartável, publicado só em `127.0.0.1` e com senha aleatória, aplica as migrations e devolve `db`, `pool`, `connectionString`, `containerId` e `stop()`. Chame-o uma vez por arquivo de teste. Não funciona com Docker remoto.
 
-Os dois caminhos apontam para `dist/`: rode `pnpm build` antes de importá-los de outro pacote.
+Os três caminhos apontam para `dist/`: rode `pnpm build` antes de importá-los de outro pacote.
 
 A versão do PostgreSQL está em `src/testing/postgres-image.ts`. O `docker-compose.yml` repete a tag; altere os dois juntos.
+
+## Operações e seed
+
+O subcaminho `@flowops/database/operations` exporta as operações de banco do workflow. Todas recebem o `db` do `createDatabase`, abrem a própria transação em `READ COMMITTED` explícito e começam pela trava `SELECT ... FOR UPDATE` na linha do workflow, filtrada pela organização (ENG-P15 e P21). As decisões estão na [nota técnica 2.3b](../../docs/technical/2.3b-publicacao-e-arquivamento.md).
+
+| Função            | Entrada, além do `db`                                             | Sucesso                           |
+| ----------------- | ----------------------------------------------------------------- | --------------------------------- |
+| `publishGraph`    | `organizationId`, `workflowId`, `graph` e `faultInjectionEnabled` | `{ ok: true, versionId, number }` |
+| `publishDraft`    | `organizationId`, `workflowId` e `faultInjectionEnabled`          | `{ ok: true, versionId, number }` |
+| `archiveWorkflow` | `organizationId` e `workflowId`                                   | `{ ok: true, archivedAt }`        |
+
+- O `graph` do `publishGraph` é o `JsonNode` do leitor do motor. Rode `readJson` antes, em modo `document` e com limite de 38 níveis.
+- `faultInjectionEnabled` não tem padrão: quem chama lê o ambiente (ENG-F01).
+- Uma recusa esperada volta como valor (`ok: false`), com `code` igual a `workflow_not_found`, `workflow_archived`, `graph_unreadable` (só no `publishDraft`, com o `error` do leitor) ou `graph_invalid` (com os `errors` da validação). Nenhuma recusa grava algo.
+- Falha do banco é exceção. O erro do Drizzle traz a consulta e os parâmetros, inclusive o grafo: registre só o `safeErrorCode(error)`.
+- Arquivar de novo é sucesso e devolve a data original. Não há operação para desarquivar.
+
+`seedLocalData(db)` cria uma organização e um workflow fictícios, com os IDs fixos `SEED_ORGANIZATION_ID` e `SEED_WORKFLOW_ID`, e publica o G1 como versão 1. Rodar de novo, inclusive ao mesmo tempo, não duplica nada e não desfaz uma edição local do rascunho. Se a publicação for recusada (workflow do seed arquivado e sem versão), lança `ProjectError` e não grava nada. O comando que chama o seed é da 2.6b.
 
 ## Testes de integração
 

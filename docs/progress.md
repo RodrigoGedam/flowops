@@ -1228,3 +1228,37 @@
 - **Worker:** Claude Sonnet 5.5 high, pedido e observado.
 - **Último commit verde:** `106adc2`.
 - **Estado:** concluído e validado.
+
+## 2.3b — Publicação e arquivamento
+
+- **Data** 06/12/2026.
+- **Fase / ID** Etapa 2 / 2.3b.
+- **Branch e commits** `etapa/2.3b-publicacao-e-arquivamento`, criada sobre a `main` em `0e60e62`. Os commits são `909825a` (dependência do motor, `publishGraph`, `archiveWorkflow`, `IM001` e testes), `8a47849` (`publishDraft` e testes de concorrência) e `bfa6bcb` (seed e testes), seguidos por este commit de documentação.
+- **Objetivo e aceite** Criar as operações de banco que publicam um grafo já lido, publicam o rascunho e arquivam um workflow, com a trava e a ordem de comandos da ENG-P15 e P21, e um seed fictício que publica o G1 pelo mesmo caminho. A [ordem aprovada](work-orders/2.3b.md) define os treze aceites.
+- **Alterações realizadas**
+    - `packages/database/src/operations/`: `workflow-lock.ts` (transação em `READ COMMITTED` explícito e trava `FOR UPDATE` filtrada por organização), `publish.ts` (`publishGraph`, `publishDraft` e a função interna `publishLocked`), `archive.ts`, `seed.ts`, `results.ts`, `index.ts`, `integration-fixtures.ts` e três arquivos de teste de integração (`publish`, 16 testes; `concurrency`, 6; `seed`, 4).
+    - `errors.ts` e `errors.test.ts`: `IM001` na lista de SQLSTATE conhecidos.
+    - `package.json` (dependência `@flowops/workflow-engine` e subcaminho `./operations`), `tsconfig.json` (`references`) e `pnpm-lock.yaml`.
+    - README do pacote, nota técnica e índice.
+- **Arquivos relevantes** `packages/database/` (`src/operations/`, `src/errors.ts`, `src/errors.test.ts`, `package.json`, `tsconfig.json`, `README.md`), `pnpm-lock.yaml`, `docs/technical/2.3b-publicacao-e-arquivamento.md`, `docs/technical/README.md` e este handoff.
+- **Decisões e ADRs** Sem ADR novo e sem dependência externa nova. Aplicam-se os ADRs 0005, 0006 e 0008. As decisões estão na [nota técnica](technical/2.3b-publicacao-e-arquivamento.md).
+- **Desvios da ordem**
+    - No `pnpm-lock.yaml`, além da entrada `@flowops/workflow-engine` do `packages/database`, o pnpm acrescentou o importador `packages/workflow-engine: {}`, que ele passa a listar por ser referenciado. Nenhum pacote externo mudou.
+    - Exportações além das pedidas: `PublishGraphInput`, `PublishDraftInput`, `ArchiveWorkflowInput`, os tipos de cada recusa e o tipo `Database`. O `seedLocalData` devolve `void`. O texto do G1 do seed (`SEED_GRAPH`) é exportado pelo módulo `seed.ts`, para o teste, mas não pelo `index.ts`.
+    - Os testes do seed, cujos IDs são fixos, e o teste em `repeatable read` usam bancos próprios criados com `CREATE DATABASE` dentro do contêiner do Testcontainers e migrados com `applyMigrations`, em vez de um contêiner por caso.
+    - Testes além dos pedidos: o `publishGraph` não altera a linha do workflow; o publishDraft recusa como `workflow_archived` o rascunho ilegível de um workflow arquivado; o seed confere o rascunho, o `draft_layout` e a versão 1.
+    - Ao preparar os erros propositais, tentei restaurar um arquivo com `git checkout --` antes do commit do passo 2; o modo automático bloqueou o comando, que teria apagado o `publishDraft` ainda não commitado. Nada se perdeu: commitei o passo 2 e fiz cada erro proposital com edição e desfiz com edição.
+- **Documento técnico** [2.3b — Publicação e arquivamento](technical/2.3b-publicacao-e-arquivamento.md), listado em `docs/technical/README.md`.
+- **Worker e revisor** Claude Sonnet 5.5 high pedido (ordem); observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão. Inspetor previsto: GPT-6.2 Sol high, em sessão nova; ainda não executado.
+- **Comandos de validação e resultados reais**
+    - Antes dos três commits de código, `index`, `identity` e `message` saíram com 0; depois de cada commit, `history` saiu com 0. As mensagens foram escritas sem BOM. A formatação usou `bash scripts/format-check.sh --write -- <arquivos>`, `git add` de novo e `pnpm format:check` com 0.
+    - Clone limpo (diretório temporário do sistema, com `cp .env.example .env`) de **`bfa6bcb`**, o último commit de código, todos com 0: `pnpm install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (802 aprovados e 2 pulados), `build`, `db:check`, `test:integration` (181 aprovados e 3 pulados, os três de link simbólico, que rodam no CI Linux), o autoteste da higiene (`bash scripts/check-hygiene-test.sh`) e `history`. No projeto Compose `flowops-proof-2-3b`: `up -d --wait`, `db:migrate` duas vezes e `down -v`, todos com 0, sem contêiner nem volume restante.
+    - Erros propositais, aplicados sem commit sobre `bfa6bcb` e desfeitos, rodando os 26 testes de `src/operations` (saída 1 em cada): rascunho lido antes da trava (reprova "salvamento de B trava primeiro", nos dois bancos); `FOR UPDATE` trocado por `SELECT` simples (os seis testes de concorrência); maior número lido antes da trava ("duas publicações", com `23505`); sem o filtro por organização ("isolamento por organização"); validação antes do arquivamento ("publicação em workflow arquivado"); sem o `READ COMMITTED` explícito ("salvamento de B trava primeiro" em `repeatable read`, com `40001`); `now()` no lugar de `clock_timestamp()` ("duas publicações": as duas versões ficaram antes da referência).
+    - Não executados: `gh pr checks` e `pnpm audit`. Nada de push, PR ou merge.
+- **Último commit verde** `bfa6bcb` é o último commit de código provado. O `worker_done` registra o hash do HEAD com a documentação e os resultados do clone limpo desse HEAD.
+- **Pendências, riscos e limitações**
+    - Inspeção independente e aprovação final do Rodrigo pendentes.
+    - Para a 2.6a: registrar só o `safeErrorCode` de uma falha do banco (o erro do Drizzle traz o grafo nos parâmetros); validar o formato UUID dos IDs antes de chamar as operações (fora do formato, o PostgreSQL lança `22P02`); traduzir as recusas para 404, 409 e 422.
+    - Toda gravação de versão deve passar por estas operações: o `max + 1` depende da trava.
+- **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
+- **Estado** em andamento.

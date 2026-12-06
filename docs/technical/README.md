@@ -13,3 +13,4 @@
 - [2.2a2 — Transformação, saída e executeStep](2.2a2-transformacao-e-execucao.md)
 - [2.2b — Estados e planejamento](2.2b-estados-e-planejamento.md)
 - [2.3a — Schema e constraints](2.3a-schema-e-constraints.md)
+- [2.3b — Publicação e arquivamento](2.3b-publicacao-e-arquivamento.md)
