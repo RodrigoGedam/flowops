@@ -4,6 +4,6 @@ import { defineConfig } from "drizzle-kit";
 // Sem credenciais de propósito: o schema só chega ao banco por migration versionada.
 export default defineConfig({
 	dialect: "postgresql",
-	schema: "./src/schema.ts",
+	schema: "./src/schema/tables.ts",
 	out: "./migrations",
 });

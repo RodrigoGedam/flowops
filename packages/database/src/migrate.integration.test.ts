@@ -238,6 +238,15 @@ describe("applyMigrations", () => {
 		return result.rows[0]?.present;
 	}
 
+	// Verdadeiro se nenhuma tabela das migrations reais existe: nem a canária, criada
+	// pela 0000, nem `organizations`, criada pela 0001. Conferir só uma delas deixaria
+	// passar uma 0000 aplicada pela metade (ou só a 0001).
+	async function noMigratedTables(database: DatabaseConnection) {
+		const canary = await exists(database, "public.database_canary");
+		const organizations = await exists(database, "public.organizations");
+		return canary === false && organizations === false;
+	}
+
 	// Verdadeiro se outra sessão consegue a trava agora, ou seja, ninguém a segura.
 	// A conexão é nova: quem já tem a trava conseguiria pegá-la de novo.
 	async function lockIsFree({ pool }: DatabaseConnection) {
@@ -310,8 +319,32 @@ describe("applyMigrations", () => {
 		expect(await exists(database, "drizzle.__drizzle_migrations")).toBe(
 			false,
 		);
-		expect(await exists(database, "database_canary")).toBe(false);
+		expect(await noMigratedTables(database)).toBe(true);
 		expect(await lockIsFree(database)).toBe(true);
+	});
+
+	// Provas de sanidade de `noMigratedTables`: sem elas, a checagem poderia ficar
+	// verde só por estar quebrada (por exemplo, apontando para uma tabela que nunca existe).
+	describe("noMigratedTables", () => {
+		it("sees organizations in a migrated database", async () => {
+			const database = await emptyDatabase("sanity_migrated");
+			await applyMigrations(database.pool);
+
+			expect(await exists(database, "public.organizations")).toBe(true);
+			expect(await noMigratedTables(database)).toBe(false);
+		});
+
+		it("detects the canary created alone", async () => {
+			const database = await emptyDatabase("sanity_canary");
+			expect(await noMigratedTables(database)).toBe(true);
+
+			await database.pool.query(
+				"create table public.database_canary (id uuid primary key)",
+			);
+
+			expect(await exists(database, "public.organizations")).toBe(false);
+			expect(await noMigratedTables(database)).toBe(false);
+		});
 	});
 
 	it("rejects a database ahead of the journal", async () => {
@@ -452,7 +485,7 @@ describe("applyMigrations", () => {
 			expect(await exists(database, "drizzle.__drizzle_migrations")).toBe(
 				false,
 			);
-			expect(await exists(database, "database_canary")).toBe(false);
+			expect(await noMigratedTables(database)).toBe(true);
 			expect(await lockIsFree(database)).toBe(true);
 		});
 

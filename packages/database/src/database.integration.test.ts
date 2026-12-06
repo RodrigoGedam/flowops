@@ -3,7 +3,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDatabase } from "./client.js";
 import { migrationsFolder } from "./migrate.js";
-import { databaseCanary } from "./schema.js";
+import { organizations } from "./schema/tables.js";
 import { startTestDatabase, type TestDatabase } from "./testing/index.js";
 
 describe("database", () => {
@@ -26,12 +26,29 @@ describe("database", () => {
 			"select hash from drizzle.__drizzle_migrations order by id",
 		);
 		const table = await database.pool.query<{ name: string | null }>(
-			"select to_regclass('public.database_canary')::text as name",
+			"select to_regclass('public.organizations')::text as name",
 		);
 
 		expect(expected.length).toBeGreaterThan(0);
 		expect(applied.rows.map((row) => row.hash)).toEqual(expected);
-		expect(table.rows).toEqual([{ name: "database_canary" }]);
+		expect(table.rows).toEqual([{ name: "organizations" }]);
+	});
+
+	it("creates the six tables and drops the canary", async () => {
+		const result = await database.pool.query<{ name: string }>(
+			`select table_name as name from information_schema.tables
+			where table_schema = 'public' and table_type = 'BASE TABLE'
+			order by table_name`,
+		);
+
+		expect(result.rows.map((row) => row.name)).toEqual([
+			"execution_steps",
+			"executions",
+			"organizations",
+			"step_attempts",
+			"workflow_versions",
+			"workflows",
+		]);
 	});
 
 	it("publishes the port on the loopback address only", () => {
@@ -65,9 +82,9 @@ describe("database", () => {
 
 	it("generates a version 7 UUID when the id is omitted", async () => {
 		const rows = await database.db
-			.insert(databaseCanary)
-			.values({ label: "fictitious label" })
-			.returning({ id: databaseCanary.id });
+			.insert(organizations)
+			.values({ name: "Fictitious Organization" })
+			.returning({ id: organizations.id });
 
 		// O primeiro dígito do terceiro grupo é a versão do UUID.
 		expect(rows[0]?.id).toMatch(
@@ -99,13 +116,13 @@ describe("database", () => {
 		}
 	});
 
-	it("rejects a null label", async () => {
+	it("rejects a null name", async () => {
 		// SQL direto: os tipos do Drizzle nem deixariam escrever este insert, e o
 		// que se prova aqui é a regra do próprio banco. 23502 = not_null_violation.
 		await expect(
 			database.pool.query(
-				"insert into database_canary (label) values (null)",
+				"insert into organizations (name) values (null)",
 			),
-		).rejects.toMatchObject({ code: "23502", column: "label" });
+		).rejects.toMatchObject({ code: "23502", column: "name" });
 	});
 });

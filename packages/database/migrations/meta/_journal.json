@@ -8,6 +8,20 @@
       "when": 1795893566524,
       "tag": "0000_create_database_canary",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796570234290,
+      "tag": "0001_create_workflow_and_execution_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796570259023,
+      "tag": "0002_add_version_immutability_and_reprocess_fk",
+      "breakpoints": true
     }
   ]
 }

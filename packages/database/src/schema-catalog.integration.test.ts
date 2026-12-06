@@ -4,7 +4,7 @@ import { is, SQL, sql } from "drizzle-orm";
 import { getTableConfig, PgDialect, PgTable } from "drizzle-orm/pg-core";
 import type { PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import * as schema from "./schema.js";
+import * as schema from "./schema/tables.js";
 import { startTestDatabase, type TestDatabase } from "./testing/index.js";
 
 type Column = {

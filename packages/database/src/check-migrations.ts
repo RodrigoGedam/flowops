@@ -16,7 +16,10 @@ import { fileURLToPath } from "node:url";
 
 const packageDir = fileURLToPath(new URL("..", import.meta.url));
 // Precisa apontar para o mesmo schema do drizzle.config.ts.
-const schemaPath = join(packageDir, "src", "schema.ts").replaceAll("\\", "/");
+const schemaPath = join(packageDir, "src", "schema", "tables.ts").replaceAll(
+	"\\",
+	"/",
+);
 const drizzleKit = join(
 	dirname(createRequire(import.meta.url).resolve("drizzle-kit")),
 	"bin.cjs",
