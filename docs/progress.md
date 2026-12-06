@@ -257,16 +257,17 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (05/12/2026, após a 2.2b)
+## Próxima sessão — ponto de retomada (06/12/2026, após a 2.3a)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2 e 2.2b estão concluídas e validadas. O motor puro (`packages/workflow-engine`) está completo para a etapa 2. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
-- **Roteamento só com o Claude desde 05/12/2026, depois da 2.2b.** O Rodrigo pediu essa troca com 91% da cota do Codex usada. Ela vale até ele avisar que a cota resetou.
-    - Revisão das ordens: Opus 5.5 medium, em sessão nova e só leitura (`claude -p` com `Read,Grep,Glob`).
-    - Construção: Sonnet 5.5 high, pelo Orca. Para a 2.3a, o backlog já prevê esse construtor.
-    - Inspeção: Opus 5.5 high, em sessão nova e só leitura, no lugar do Sol high.
-    - Com o reset, volta o roteamento original: o Codex revisa as ordens e as subetapas seguem o roteamento do backlog.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b e 2.3a estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- **Roteamento original retomado em 06/12/2026**, com o reset da cota do Codex. O roteamento só com o Claude terminou.
+    - O Codex revisa as ordens pelo runner `review`.
+    - Cada subetapa segue o roteamento do backlog. Na 2.3b, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
 - O `packages/workflow-engine` deixou de ser exclusivo do Codex depois da 2.2b.
-- Próxima ação: o tech lead levanta as decisões da **2.3a — Schema e constraints** com o Rodrigo e escreve a ordem.
+- Próxima ação: o tech lead levanta as decisões da **2.3b — Publicação e arquivamento** com o Rodrigo e escreve a ordem. Ela inclui o SQLSTATE `IM001` na lista do `errors.ts`.
+- Avisos da 2.3a para as próximas ordens:
+    - o input JSON `null` é diferente do `NULL` do SQL. A 2.4a (disparo) e a 3.4b (reprocessamento) precisam preservá-lo e testá-lo;
+    - os testes não limpam o banco com `TRUNCATE`; usam rollback ou um banco novo.
 - API atual do motor:
     - `readJson` e `readJsonBytes` (2.1a);
     - `validateGraph`, que cobre as fases 1 a 5; só o sucesso dele autoriza publicar (2.1c);
@@ -284,8 +285,7 @@
     - **Coordenação:** depois de uma sessão nova do tech lead, rode `orca orchestration run-use --id run_46a9dfc0c084` antes de despachar.
 - Backlog baixo pendente:
     - FLOW-15A-04 e 15 a 17 (banco);
-    - FLOW-15B-12 a 16 (API);
-    - R2-04 e R2-05 (para a 2.3a).
+    - FLOW-15B-12 a 16 (API).
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
     - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
@@ -1213,3 +1213,18 @@
 - **Segunda correção, também autorizada pelo Rodrigo:** a opção de recriar o banco saiu do parágrafo, e o `ALTER TABLE` é a única saída. As outras duas menções a `down -v` no README, anteriores à 2.3a, ganharam `-p <projeto>` e o aviso de que o comando apaga todos os bancos do volume.
 - **Provas do tech lead** num clone limpo de `df4a706`, todas com 0: os 7 passos do CI (`test`: 801 aprovados e 2 pulados), `db:check`, `test:integration` (155 aprovados e 3 pulados), o autoteste da higiene, `history` e `db:migrate` duas vezes num projeto Compose isolado, sem restos.
 - **Estado:** em andamento, aguardando a conferência do Codex e a aprovação do Rodrigo.
+
+### 2.3a — Inspeção e integração (06/12/2026)
+
+- **Revisão da ordem:** Opus 5.5 medium em 3 rodadas (05/12) e Codex em 3 rodadas (06/12), as duas com APPROVED na terceira. O Rodrigo aprovou a ordem, que entrou em `026aa02`.
+- **Inspeção:** GPT-6.2 Sol high, sempre em sessão nova:
+    - `13f03aa`: REVISE, com 2 achados médios e 3 baixos, corrigidos em `571fc67`, junto com a troca de `FL001` por `IM001`;
+    - `571fc67`: REVISE, com 2 médios sobre o `search_path`, tratados em `df4a706`. Um deles veio de uma instrução errada do tech lead (`public, pg_catalog`);
+    - `df4a706`: REVISE, com 1 alto só de documentação. O tech lead o corrigiu em `3ea1946` e `106adc2`, por exceção autorizada pelo Rodrigo;
+    - `106adc2`: APPROVED, sem achados.
+- **Provas do tech lead:** a última bateria completa foi no clone limpo de `df4a706`, registrada na seção anterior. Depois dele só mudaram o README do pacote e este arquivo.
+- **Publicação**, autorizada pelo Rodrigo: PR [#13](https://github.com/RodrigoGedam/flowops/pull/13), com `verify` e `integration` passando em `106adc2`.
+- **Integração**, aprovada pelo Rodrigo: fast-forward da `main` até `106adc2`, `history` e `index` com 0, e push. O PR #13 ficou merged, e a branch remota e o worktree foram removidos.
+- **Worker:** Claude Sonnet 5.5 high, pedido e observado.
+- **Último commit verde:** `106adc2`.
+- **Estado:** concluído e validado.
