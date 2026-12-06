@@ -9,11 +9,15 @@ import { is, SQL, sql } from "drizzle-orm";
 import {
 	getTableConfig,
 	index,
+	integer,
 	PgDialect,
+	PgArray,
 	PgEnumColumn,
 	PgEnumObjectColumn,
 	pgSchema,
+	pgTable,
 	PgTable,
+	uniqueIndex,
 	uniqueKeyName,
 	uuid,
 	type PgColumn,
@@ -46,6 +50,22 @@ type ForeignKey = {
 	onUpdate: string;
 	// Colunas do `ON DELETE SET NULL (...)`; vazio quando a ação vale para todas.
 	setNullColumns: string[];
+	// Um `NOT ENFORCED`, `NOT VALID`, `MATCH FULL` ou `DEFERRABLE` mudam o que a FK
+	// garante, sem mudar colunas nem ações.
+	enforced: boolean;
+	validated: boolean;
+	matchType: string;
+	deferrable: boolean;
+	initiallyDeferred: boolean;
+};
+
+// O Drizzle não declara nenhum destes: valem os padrões do PostgreSQL.
+const FOREIGN_KEY_DEFAULTS = {
+	enforced: true,
+	validated: true,
+	matchType: "simple",
+	deferrable: false,
+	initiallyDeferred: false,
 };
 
 type Constraint = { name: string; type: string; definition: string };
@@ -106,46 +126,42 @@ const customForeignKeys = new Map<string, Map<string, ForeignKey>>([
 					onDelete: "set null",
 					onUpdate: "no action",
 					setNullColumns: ["reprocessed_from"],
+					...FOREIGN_KEY_DEFAULTS,
 				},
 			],
 		]),
 	],
 ]);
 
-// Corpo exato da função da migration. Um trigger intacto que chamasse uma função
-// alterada para devolver OLD deixaria a versão editável sem que nenhum trigger mudasse:
-// por isso o corpo também é conferido.
-const rejectChangeBody = [
-	"",
+// Definição exata da função da migration, como `pg_get_functiondef` a escreve. Um
+// trigger intacto que chamasse uma função alterada para devolver OLD deixaria a versão
+// editável sem que nenhum trigger mudasse; um `ALTER FUNCTION ... SET search_path`
+// também aparece aqui. A chave é schema, nome e argumentos de identidade.
+const rejectChangeDefinition = [
+	"CREATE OR REPLACE FUNCTION public.workflow_versions_reject_change()",
+	" RETURNS trigger",
+	" LANGUAGE plpgsql",
+	"AS $function$",
 	"BEGIN",
-	"\tRAISE EXCEPTION 'workflow_versions is immutable' USING ERRCODE = 'FL001';",
+	"\tRAISE EXCEPTION 'workflow_versions is immutable' USING ERRCODE = 'IM001';",
 	"END;",
+	"$function$",
 	"",
 ].join("\n");
 
 const customFunctions = new Map<string, string>([
-	[
-		"workflow_versions_reject_change",
-		JSON.stringify({
-			arguments: "",
-			result: "trigger",
-			language: "plpgsql",
-			securityDefiner: false,
-			volatility: "v",
-			body: rejectChangeBody,
-		}),
-	],
+	["public.workflow_versions_reject_change()", rejectChangeDefinition],
 ]);
 
-// "O" = habilitado. Um trigger desabilitado (ALTER TABLE ... DISABLE TRIGGER) manteria
-// a definição e deixaria de proteger.
+// A chave é a tabela qualificada mais o nome. "O" = habilitado: um trigger desabilitado
+// (ALTER TABLE ... DISABLE TRIGGER) manteria a definição e deixaria de proteger.
 const customTriggers = new Map<string, string>([
 	[
-		"workflow_versions_immutable_row_trg",
+		"public.workflow_versions.workflow_versions_immutable_row_trg",
 		"CREATE TRIGGER workflow_versions_immutable_row_trg BEFORE DELETE OR UPDATE ON public.workflow_versions FOR EACH ROW EXECUTE FUNCTION public.workflow_versions_reject_change() (enabled: O)",
 	],
 	[
-		"workflow_versions_immutable_truncate_trg",
+		"public.workflow_versions.workflow_versions_immutable_truncate_trg",
 		"CREATE TRIGGER workflow_versions_immutable_truncate_trg BEFORE TRUNCATE ON public.workflow_versions FOR EACH STATEMENT EXECUTE FUNCTION public.workflow_versions_reject_change() (enabled: O)",
 	],
 ]);
@@ -202,6 +218,12 @@ const ACTIONS: Record<string, string> = {
 	d: "set default",
 };
 
+const MATCH_TYPES: Record<string, string> = {
+	s: "simple",
+	f: "full",
+	p: "partial",
+};
+
 async function readForeignKeys(
 	client: PoolClient,
 	relation: string,
@@ -222,6 +244,11 @@ async function readForeignKeys(
 		onDelete: string;
 		onUpdate: string;
 		setNullColumns: string[];
+		enforced: boolean;
+		validated: boolean;
+		matchType: string;
+		deferrable: boolean;
+		initiallyDeferred: boolean;
 	}>(
 		`select c.conname as name,
 			${names("c.conkey", "c.conrelid")} as columns,
@@ -229,7 +256,10 @@ async function readForeignKeys(
 			${names("c.confkey", "c.confrelid")} as "refColumns",
 			c.confdeltype::text as "onDelete",
 			c.confupdtype::text as "onUpdate",
-			${names("coalesce(c.confdelsetcols, '{}'::int2[])", "c.conrelid")} as "setNullColumns"
+			${names("coalesce(c.confdelsetcols, '{}'::int2[])", "c.conrelid")} as "setNullColumns",
+			c.conenforced as enforced, c.convalidated as validated,
+			c.confmatchtype::text as "matchType",
+			c.condeferrable as deferrable, c.condeferred as "initiallyDeferred"
 		from pg_constraint c
 		join pg_class rc on rc.oid = c.confrelid
 		join pg_namespace rn on rn.oid = rc.relnamespace
@@ -246,13 +276,20 @@ async function readForeignKeys(
 				onDelete: ACTIONS[row.onDelete] ?? row.onDelete,
 				onUpdate: ACTIONS[row.onUpdate] ?? row.onUpdate,
 				setNullColumns: row.setNullColumns,
+				enforced: row.enforced,
+				validated: row.validated,
+				matchType: MATCH_TYPES[row.matchType] ?? row.matchType,
+				deferrable: row.deferrable,
+				initiallyDeferred: row.initiallyDeferred,
 			},
 		]),
 	);
 }
 
-// Índices que não sustentam uma restrição (a chave primária e as únicas já foram
-// conferidas como restrições). A definição vem do banco, sem o nome da tabela: o
+// Índices que não sustentam uma restrição da própria tabela (a chave primária e as
+// únicas já foram conferidas como restrições). Um índice independente continua na
+// lista mesmo que seja o alvo de uma FK: nesse caso o `conindid` da FK aponta para
+// ele, mas a FK não é dona do índice. A definição vem do banco, sem o nome da tabela: o
 // que sobra é o método, as colunas e o predicado.
 async function readIndexes(
 	client: PoolClient,
@@ -271,7 +308,11 @@ async function readIndexes(
 		from pg_index i
 		join pg_class ic on ic.oid = i.indexrelid
 		where i.indrelid = to_regclass($1)
-		and not exists (select 1 from pg_constraint c where c.conindid = i.indexrelid)
+		and not exists (
+			select 1 from pg_constraint c
+			where c.conrelid = i.indrelid and c.conindid = i.indexrelid
+			and c.contype in ('p', 'u', 'x')
+		)
 		order by ic.relname`,
 		[relation],
 	);
@@ -326,10 +367,28 @@ function primaryKeyOf({ config }: Described): string[] {
 				.map((column) => column.name);
 }
 
+// O tipo de elemento de uma coluna de array (`kind[]`, `kind[][]`).
+function elementColumn(column: PgColumn): PgColumn {
+	return is(column, PgArray) ? elementColumn(column.baseColumn) : column;
+}
+
 function enumOf(column: PgColumn) {
-	return is(column, PgEnumColumn) || is(column, PgEnumObjectColumn)
-		? column.enum
+	const element = elementColumn(column);
+	return is(element, PgEnumColumn) || is(element, PgEnumObjectColumn)
+		? element.enum
 		: undefined;
+}
+
+// Tipo SQL da coluna. O enum vai qualificado pelo schema e entre aspas, e só depois
+// vêm as dimensões do array.
+function typeOf(column: PgColumn): string {
+	if (is(column, PgArray)) {
+		return `${typeOf(column.baseColumn)}[${column.size ?? ""}]`;
+	}
+	const declared = enumOf(column);
+	return declared
+		? `${quote(declared.schema ?? "public")}.${quote(declared.enumName)}`
+		: column.getSQLType();
 }
 
 function expectedForeignKeys(described: Described): Map<string, ForeignKey> {
@@ -344,6 +403,7 @@ function expectedForeignKeys(described: Described): Map<string, ForeignKey> {
 			onDelete: foreignKey.onDelete ?? "no action",
 			onUpdate: foreignKey.onUpdate ?? "no action",
 			setNullColumns: [],
+			...FOREIGN_KEY_DEFAULTS,
 		});
 	}
 	for (const [name, foreignKey] of customForeignKeys.get(described.label) ??
@@ -460,11 +520,7 @@ async function normalizeExpected(
 }> {
 	const primaryKey = primaryKeyOf(described);
 	const parts = described.config.columns.map((column) => {
-		const declared = enumOf(column);
-		const type = declared
-			? `${quote(declared.schema ?? "public")}.${quote(declared.enumName)}`
-			: column.getSQLType();
-		let definition = `${quote(column.name)} ${type}`;
+		let definition = `${quote(column.name)} ${typeOf(column)}`;
 		if (column.default !== undefined) {
 			const value = is(column.default, SQL)
 				? column.default
@@ -701,31 +757,23 @@ async function compareTable(
 // removido reprova, e uma função alterada também.
 async function compareCustomObjects(client: PoolClient): Promise<string[]> {
 	return inQualifiedScope(client, async () => {
+		// Todas as funções do banco fora dos schemas do sistema, não só as de `public`:
+		// uma função a mais, em qualquer schema, reprova.
 		const functions = await client.query<{
 			name: string;
-			arguments: string;
-			result: string;
-			language: string;
-			securityDefiner: boolean;
-			volatility: string;
-			body: string;
+			definition: string;
 		}>(
-			`select p.proname as name,
-				pg_get_function_identity_arguments(p.oid) as arguments,
-				pg_get_function_result(p.oid) as result,
-				l.lanname as language,
-				p.prosecdef as "securityDefiner",
-				p.provolatile::text as volatility,
-				p.prosrc as body
+			`select n.nspname || '.' || p.proname || '('
+				|| pg_get_function_identity_arguments(p.oid) || ')' as name,
+				pg_get_functiondef(p.oid) as definition
 			from pg_proc p
-			join pg_language l on l.oid = p.prolang
-			where p.pronamespace = 'public'::regnamespace`,
+			join pg_namespace n on n.oid = p.pronamespace
+			where p.prokind in ('f', 'p')
+			and n.nspname not in ('pg_catalog', 'information_schema')
+			and n.nspname not like 'pg\\_toast%' and n.nspname not like 'pg\\_temp\\_%'`,
 		);
 		const actualFunctions = new Map(
-			functions.rows.map(({ name, ...rest }) => [
-				name,
-				JSON.stringify(rest),
-			]),
+			functions.rows.map((row) => [row.name, row.definition]),
 		);
 
 		const triggers = await client.query<{
@@ -733,11 +781,14 @@ async function compareCustomObjects(client: PoolClient): Promise<string[]> {
 			definition: string;
 			enabled: string;
 		}>(
-			`select t.tgname as name, pg_get_triggerdef(t.oid) as definition,
+			`select n.nspname || '.' || c.relname || '.' || t.tgname as name,
+				pg_get_triggerdef(t.oid) as definition,
 				t.tgenabled::text as enabled
 			from pg_trigger t
 			join pg_class c on c.oid = t.tgrelid
-			where not t.tgisinternal and c.relnamespace = 'public'::regnamespace`,
+			join pg_namespace n on n.oid = c.relnamespace
+			where not t.tgisinternal
+			and n.nspname not in ('pg_catalog', 'information_schema')`,
 		);
 		const actualTriggers = new Map(
 			triggers.rows.map((row) => [
@@ -911,27 +962,64 @@ describe("database catalog", () => {
 				mutation:
 					"drop trigger workflow_versions_immutable_row_trg on workflow_versions",
 				expected:
-					"trigger workflow_versions_immutable_row_trg: ausente",
+					"trigger public.workflow_versions.workflow_versions_immutable_row_trg: ausente",
 			},
 			{
 				label: "a removed truncate trigger",
 				mutation:
 					"drop trigger workflow_versions_immutable_truncate_trg on workflow_versions",
 				expected:
-					"trigger workflow_versions_immutable_truncate_trg: ausente",
+					"trigger public.workflow_versions.workflow_versions_immutable_truncate_trg: ausente",
 			},
 			{
 				label: "a disabled immutability trigger",
 				mutation:
 					"alter table workflow_versions disable trigger workflow_versions_immutable_row_trg",
 				expected:
-					"trigger workflow_versions_immutable_row_trg: esperado",
+					"trigger public.workflow_versions.workflow_versions_immutable_row_trg: esperado",
 			},
 			{
-				label: "a function body that returns OLD without FL001",
+				label: "a function body that returns OLD without IM001",
 				mutation: `create or replace function public.workflow_versions_reject_change() returns trigger
 					language plpgsql as $$ begin return old; end; $$`,
-				expected: "função workflow_versions_reject_change: esperado",
+				expected:
+					"função public.workflow_versions_reject_change(): esperado",
+			},
+			{
+				label: "a function that gained a search_path setting",
+				mutation:
+					"alter function public.workflow_versions_reject_change() set search_path = pg_catalog",
+				expected:
+					"função public.workflow_versions_reject_change(): esperado",
+			},
+			{
+				label: "an extra function in another schema",
+				mutation: `create schema extra_probe;
+					create function extra_probe.helper() returns int language sql as 'select 1'`,
+				expected: "função extra_probe.helper(): existe no banco",
+			},
+			{
+				label: "a foreign key made NOT ENFORCED",
+				mutation:
+					"alter table executions alter constraint executions_version_fk not enforced",
+				table: schema.executions,
+				expected: "FK executions_version_fk: esperado",
+			},
+			{
+				label: "the reprocess foreign key changed to MATCH FULL",
+				mutation: `alter table executions drop constraint executions_reprocessed_from_fk,
+					add constraint executions_reprocessed_from_fk foreign key (organization_id, reprocessed_from)
+					references executions (organization_id, id) match full
+					on delete set null (reprocessed_from)`,
+				table: schema.executions,
+				expected: "FK executions_reprocessed_from_fk: esperado",
+			},
+			{
+				label: "a foreign key made deferrable",
+				mutation:
+					"alter table executions alter constraint executions_workflow_fk deferrable initially deferred",
+				table: schema.executions,
+				expected: "FK executions_workflow_fk: esperado",
 			},
 		];
 
@@ -1027,6 +1115,111 @@ describe("database catalog", () => {
 			expect(problems[0]).toContain("coluna kind: esperado");
 			// O texto da coluna é JSON: as aspas do nome do enum aparecem com barra.
 			expect(problems[0]).toContain('catalog_probe.\\"Probe Kind\\"');
+		});
+
+		// FLOW-23A-04: o enum também vale quando a coluna é um array dele. O tipo do
+		// elemento é qualificado e posto entre aspas antes das dimensões.
+		describe("as array elements", () => {
+			const probeArrays = probeSchema.table("probe_arrays", {
+				id: uuid("id")
+					.primaryKey()
+					.default(sql`uuidv7()`),
+				kinds: probeKind("kinds").array().notNull(),
+				grid: probeKind("grid").array().array().notNull(),
+			});
+
+			const createArrays = (type: string) =>
+				client.query(
+					`create table catalog_probe.probe_arrays (
+						id uuid primary key default uuidv7(),
+						kinds ${type}[] not null,
+						grid ${type}[][] not null
+					)`,
+				);
+
+			it("accepts arrays of the enum, with one and two dimensions", async () => {
+				await client.query(
+					`create type catalog_probe."Probe Kind" as enum ('draft', 'live')`,
+				);
+				await createArrays('catalog_probe."Probe Kind"');
+
+				expect(await compareTable(client, probeArrays)).toEqual([]);
+			});
+
+			it("rejects different values in the enum of an array column", async () => {
+				await client.query(
+					`create type catalog_probe."Probe Kind" as enum ('draft', 'archived')`,
+				);
+				await createArrays('catalog_probe."Probe Kind"');
+
+				const problems = await compareTable(client, probeArrays);
+
+				expect(problems).toHaveLength(2);
+				expect(problems.join("\n")).toContain(
+					'catalog_probe.probe_arrays.kinds: os valores do enum catalog_probe."Probe Kind" diferem',
+				);
+			});
+
+			it("rejects a missing enum behind an array column", async () => {
+				await createArrays("text");
+
+				expect(await compareTable(client, probeArrays)).toEqual([
+					'catalog_probe.probe_arrays.kinds: o enum catalog_probe."Probe Kind" não existe no banco',
+					'catalog_probe.probe_arrays.grid: o enum catalog_probe."Probe Kind" não existe no banco',
+				]);
+			});
+
+			it("rejects an array of the enum of the same name in another schema", async () => {
+				await client.query(
+					`create type catalog_probe."Probe Kind" as enum ('draft', 'live')`,
+				);
+				await client.query(
+					`create type public."Probe Kind" as enum ('draft', 'live')`,
+				);
+				await createArrays('public."Probe Kind"');
+
+				const problems = await compareTable(client, probeArrays);
+
+				expect(problems).toHaveLength(2);
+				expect(problems.join("\n")).toContain("coluna kinds: esperado");
+			});
+		});
+	});
+
+	// FLOW-23A-05: um índice independente que serve de alvo de uma FK não sustenta uma
+	// restrição da própria tabela e precisa continuar na comparação.
+	describe("independent index that is a foreign key target", () => {
+		const column = () => integer("a").notNull();
+		const withoutIndex = pgTable("idx_probe_parent", { a: column() });
+		const withIndex = pgTable(
+			"idx_probe_parent",
+			{ a: column() },
+			(self) => [uniqueIndex("idx_probe_parent_a_idx").on(self.a)],
+		);
+
+		beforeEach(async () => {
+			await client.query(
+				"create table idx_probe_parent (a integer not null)",
+			);
+			await client.query(
+				"create unique index idx_probe_parent_a_idx on idx_probe_parent (a)",
+			);
+			await client.query(
+				`create table idx_probe_child (
+					a integer not null,
+					constraint idx_probe_child_fk foreign key (a) references idx_probe_parent (a)
+				)`,
+			);
+		});
+
+		it("accepts the table when the index is declared", async () => {
+			expect(await compareTable(client, withIndex)).toEqual([]);
+		});
+
+		it("reports the index when the schema does not declare it", async () => {
+			expect(await compareTable(client, withoutIndex)).toEqual([
+				"public.idx_probe_parent índice idx_probe_parent_a_idx: existe no banco e não está no schema (UNIQUE USING btree (a))",
+			]);
 		});
 	});
 });

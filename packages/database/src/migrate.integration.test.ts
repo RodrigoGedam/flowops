@@ -347,6 +347,36 @@ describe("applyMigrations", () => {
 		});
 	});
 
+	// FLOW-23A-01: as migrations criam tabelas sem schema, e as FKs apontam para `public`.
+	// Com o `search_path` padrão (`"$user", public`), um schema com o nome do papel
+	// receberia as tabelas e a FK falharia.
+	it("creates the tables in public even with a schema named like the role", async () => {
+		const database = await emptyDatabase("homonymous_schema");
+		const ddl = await database.pool.query<{ ddl: string }>(
+			"select format('create schema %I', current_user) as ddl",
+		);
+		await database.pool.query(ddl.rows[0]?.ddl ?? "");
+		// Pré-condição: sem a correção, o schema do papel é o primeiro do caminho.
+		const before = await database.pool.query<{ first: string }>(
+			"select (current_schemas(false))[1] = current_user as first",
+		);
+		expect(before.rows).toEqual([{ first: true }]);
+
+		await applyMigrations(database.pool);
+
+		const placed = await database.pool.query<{
+			schema: string;
+			count: string;
+		}>(
+			`select table_schema as schema, count(*) as count
+			from information_schema.tables
+			where table_type = 'BASE TABLE' and table_schema <> 'drizzle'
+			and table_schema not in ('pg_catalog', 'information_schema')
+			group by table_schema`,
+		);
+		expect(placed.rows).toEqual([{ schema: "public", count: "6" }]);
+	});
+
 	it("rejects a database ahead of the journal", async () => {
 		const database = await emptyDatabase("ahead");
 		await applyMigrations(database.pool, migrationsCopy([newer]));

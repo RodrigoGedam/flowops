@@ -27,7 +27,7 @@ docker compose up -d --wait
 pnpm db:migrate
 ```
 
-`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade. Há regras para a `DATABASE_URL`:
+`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. Durante a migração, a conexão usa `search_path` igual a `public, pg_catalog`: as tabelas sempre ficam em `public`, mesmo que exista um schema com o nome do papel. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade. Há regras para a `DATABASE_URL`:
 
 - host, porta, usuário e senha vão antes do nome do banco, em `postgres://usuario:senha@host:porta/banco`;
 - na query, **só** `sslmode` e `application_name` são aceitos;

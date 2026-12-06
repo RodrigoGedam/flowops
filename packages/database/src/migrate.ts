@@ -268,6 +268,11 @@ export async function applyMigrations(
 		// Duas execuções ao mesmo tempo entram em fila: a segunda espera aqui e,
 		// quando passa, já enxerga o histórico gravado pela primeira.
 		await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK_KEY]);
+		// As migrations criam tabelas sem schema, mas as FKs apontam para `public`. Com o
+		// padrão `"$user", public`, um schema com o nome do papel receberia as tabelas e a
+		// FK falharia. Fixar o caminho faz `public` ser o schema de criação (e o `pg_catalog`
+		// não pode ser sombreado por um schema de nome igual ao de uma função nativa).
+		await client.query("set search_path to public, pg_catalog");
 		onStage("validação do histórico");
 		// A cópia só é feita com a trava na mão: durante a espera os arquivos
 		// podem mudar.
@@ -283,6 +288,8 @@ export async function applyMigrations(
 	} finally {
 		let broken = false;
 		try {
+			// A conexão volta ao pool: devolve o caminho de busca ao padrão do servidor.
+			await client.query("reset search_path");
 			await client.query("select pg_advisory_unlock($1)", [
 				MIGRATION_LOCK_KEY,
 			]);

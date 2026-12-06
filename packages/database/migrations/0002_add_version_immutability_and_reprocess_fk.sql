@@ -9,10 +9,11 @@ ALTER TABLE "executions" ADD CONSTRAINT "executions_reprocessed_from_fk" FOREIGN
 
 -- 2. Versão imutável (ENG-P02). A garantia é um trigger, e não uma permissão: o MVP usa
 -- um único papel no banco, e revogar UPDATE e DELETE dele não protegeria nada.
--- O SQLSTATE FL001 é de uma classe fora das do PostgreSQL; a mensagem não traz dado da linha.
+-- O SQLSTATE IM001 é da classe IM, da faixa (I a Z) que o padrão SQL deixa para implementações e que o
+-- PostgreSQL não usa; a mensagem não traz dado da linha.
 CREATE FUNCTION "public"."workflow_versions_reject_change"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-	RAISE EXCEPTION 'workflow_versions is immutable' USING ERRCODE = 'FL001';
+	RAISE EXCEPTION 'workflow_versions is immutable' USING ERRCODE = 'IM001';
 END;
 $$;--> statement-breakpoint
 

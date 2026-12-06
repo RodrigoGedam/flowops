@@ -1153,7 +1153,7 @@
 - **Objetivo e aceite** Criar as seis tabelas do MVP com as invariantes no próprio banco (FKs compostas por organização, `CHECK`, versão imutável, rascunho em `text` e versão em `jsonb`), remover a tabela canária e ampliar a comparação de catálogo (R2-04 e R2-05). A [ordem aprovada](work-orders/2.3a.md) define os doze aceites.
 - **Alterações realizadas**
     - `src/schema/tables.ts` substitui o `src/schema.ts`; `drizzle.config.ts` e `check-migrations.ts` apontam para ele.
-    - `0001_create_workflow_and_execution_schema` (gerada pelo `drizzle-kit`) remove `database_canary` e cria tabelas, únicas, FKs, índices e `CHECK`. `0002_add_version_immutability_and_reprocess_fk` (`generate --custom`) cria a FK de `reprocessed_from` com `ON DELETE SET NULL (reprocessed_from)`, a função `workflow_versions_reject_change()` e dois triggers (`FL001`). A `0000` não foi tocada.
+    - `0001_create_workflow_and_execution_schema` (gerada pelo `drizzle-kit`) remove `database_canary` e cria tabelas, únicas, FKs, índices e `CHECK`. `0002_add_version_immutability_and_reprocess_fk` (`generate --custom`) cria a FK de `reprocessed_from` com `ON DELETE SET NULL (reprocessed_from)`, a função `workflow_versions_reject_change()` e dois triggers (`IM001`). A `0000` não foi tocada.
     - `schema-constraints.integration.test.ts` (78 testes) e `schema-catalog.integration.test.ts` (29 testes, com a comparação ampliada, a lista dos objetos da migration própria, 14 adulterações e o caso do enum).
     - `migrate.integration.test.ts` e `database.integration.test.ts` sem a canária.
     - README do pacote, nota técnica e índice atualizados.
@@ -1164,7 +1164,7 @@
     - O `drizzle-kit generate` pergunta se cada tabela nova é uma criação ou a renomeação da canária removida, e exige um terminal para responder. Gerei a `0001` com um pré-carregador local de Node (fora do repositório, no diretório temporário da sessão) que simula o terminal e responde "criar". A migration gerada é a saída normal do gerador; o `db:check` confere que o snapshot bate com o schema.
     - `executions` tem um índice só, `executions_version_idx (organization_id, workflow_id, version_id)`, que serve às duas FKs compostas (a primeira é prefixo da segunda). A regra da ordem (índice com as colunas da FK no início) fica atendida; não há um índice separado só para a primeira.
     - Testes além dos pedidos: o que confere as seis tabelas e a ausência da canária, o que exige que todo `CHECK` do schema tenha um caso recusado, a quarta variação do enum (mesmo nome em outro schema) e as 14 adulterações aplicadas em transação.
-    - `FL001` fica na faixa de classes que o SQL reserva ao padrão (a letra `F`); o PostgreSQL não usa a classe `FL`. Mantido como a ordem manda; registrado na nota técnica.
+    - `FL001` ficava na faixa de classes que o SQL reserva ao padrão (a letra `F`); o PostgreSQL não usa a classe `FL`. A ordem foi aprovada com `FL001`; o Rodrigo trocou o código por `IM001` na rodada de correção 1 (veja abaixo).
 - **Documento técnico** [2.3a — Schema e constraints](technical/2.3a-schema-e-constraints.md), listado em `docs/technical/README.md`.
 - **Worker e revisor** Claude Sonnet 5.5 high pedido (ordem); observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão. Inspetor previsto: GPT-6.2 Sol high, em sessão nova; ainda não executado.
 - **Comandos de validação e resultados reais**
@@ -1176,8 +1176,21 @@
 - **Pendências, riscos e limitações**
     - Inspeção independente e aprovação final do Rodrigo pendentes.
     - Para a 2.4a e a 3.4b: o Drizzle grava um `null` do JavaScript como `NULL` do SQL. O disparo precisa gravar o JSON `null` em `executions.input`, e o reprocessamento (ENG-R02) precisa copiá-lo em SQL; as duas ordens devem prever um teste com input `null`.
-    - Para a 2.3b: o `src/errors.ts` só aceita SQLSTATE de uma lista; `FL001` ainda não está nela. `23503`, `23505` e `23514` trazem o nome da restrição em `error.constraint`.
+    - Para a 2.3b: o `src/errors.ts` só aceita SQLSTATE de uma lista; `IM001` ainda não está nela. `23503`, `23505` e `23514` trazem o nome da restrição em `error.constraint`.
     - Testes das próximas subetapas não limpam o banco com `TRUNCATE`: o trigger da versão recusa `TRUNCATE ... CASCADE`.
     - A comparação de catálogo depende do formato de `pg_get_triggerdef` e `pg_get_indexdef` do PostgreSQL 18.7.
 - **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
 - **Estado** em andamento.
+
+### 2.3a — Rodada 1 de correção (06/12/2026)
+
+- **Origem e escopo** A inspeção do GPT-6.2 Sol high deu REVISE, com 2 achados médios e 3 baixos. O Rodrigo aprovou a rodada em 06/12/2026 e decidiu, além disso, trocar o SQLSTATE. Um único commit, `fix: address 2.3a inspection findings`, sobre `13f03aa`. O escopo é fechado nos cinco achados e na troca do código.
+- **FLOW-23A-01 (médio)** O `applyMigrations` fixa `SET search_path TO public, pg_catalog` na conexão dedicada, sob a trava, e faz `RESET search_path` antes de soltar a conexão. A `0000` não foi editada. O teste novo cria um schema com o nome do papel num banco vazio e confere que as seis tabelas ficam em `public`; sem a correção ele reprova (saída 1).
+- **FLOW-23A-02 (médio)** A comparação de FKs inclui `conenforced`, `convalidated`, `confmatchtype`, `condeferrable` e `condeferred`. Três adulterações em transação reprovam: `executions_version_fk` `NOT ENFORCED`, a FK de `reprocessed_from` com `MATCH FULL` e uma FK adiável.
+- **FLOW-23A-03 (baixo)** A função de imutabilidade é comparada pela definição inteira de `pg_get_functiondef`, com a chave `schema.nome(argumentos)`; os triggers, por `schema.tabela.nome`. As funções e os triggers de qualquer schema fora dos do sistema entram na comparação. Adulterações novas: `ALTER FUNCTION ... SET search_path` e uma função a mais em outro schema.
+- **FLOW-23A-04 (baixo)** O enum do R2-04 é resolvido também em colunas de array (percorre o `baseColumn` do `PgArray`); o tipo do elemento é qualificado e posto entre aspas antes das dimensões. Quatro casos novos: igual (1 e 2 dimensões), valores diferentes, enum ausente e enum homônimo de outro schema.
+- **FLOW-23A-05 (baixo)** A leitura de índices só exclui os que sustentam uma restrição `p`, `u` ou `x` da própria tabela (`conrelid` igual ao da tabela). Um índice único independente, alvo de uma FK, continua na comparação; dois testes cobrem o caso declarado e o não declarado.
+- **SQLSTATE** `FL001` foi trocado por `IM001`, da classe `IM`, na faixa (I a Z) que o padrão SQL deixa para implementações. A ordem foi aprovada com `FL001`; a troca é desta rodada, por decisão do Rodrigo. Como a `0002` ainda não saiu da branch nem foi aplicada a um banco persistente, ela foi editada no próprio arquivo, sem migration nova. O snapshot `0002_snapshot.json` não mudou (o SQL não entra nele). Atualizados: a `0002`, `schema-constraints.integration.test.ts`, o teste de catálogo, a nota técnica e este handoff. O `work-orders/2.3a.md` continua com `FL001`, por ser fora dos arquivos da ordem.
+- **Worker** Claude Sonnet 5.5 high pedido; observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high`.
+- **Verificação** O hash do commit e a prova do novo HEAD, em clone limpo, ficam no `worker_done`. O `test:integration` local saiu com 0 (154 aprovados e 3 pulados).
+- **Estado** em andamento, aguardando a reinspeção e a aprovação do Rodrigo.

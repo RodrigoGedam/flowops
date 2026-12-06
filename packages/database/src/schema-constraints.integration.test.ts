@@ -38,7 +38,7 @@ const UNIQUE_VIOLATION = "23505";
 const CHECK_VIOLATION = "23514";
 const FEATURE_NOT_SUPPORTED = "0A000";
 // Código próprio da versão imutável (ver a migration 0002).
-const IMMUTABLE_VERSION = "FL001";
+const IMMUTABLE_VERSION = "IM001";
 
 async function insertRow(
 	client: PoolClient,
@@ -429,7 +429,7 @@ describe("schema constraints", () => {
 			],
 			["TRUNCATE workflows CASCADE", "truncate workflows cascade"],
 		])(
-			"refuses %s with SQLSTATE FL001 and keeps the rows",
+			"refuses %s with SQLSTATE IM001 and keeps the rows",
 			async (_, text) => {
 				const before = await versions();
 				expect(before).not.toBe("[]");
