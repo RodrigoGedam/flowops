@@ -76,7 +76,9 @@ Nos testes, não limpe o banco com `TRUNCATE`: use `begin` e `rollback`, ou um b
 
 - **Sintoma:** `Falha ao aplicar as migrations (etapa: aplicação, código: 42P01)` num banco que aplicou só a `0000`.
 - **Causa:** a `0000` criou `database_canary` sem schema, antes de o `db:migrate` fixar o `search_path`. Se o banco tinha um schema com o nome do papel (por exemplo, `flowops`), a tabela foi para ele, e a `0001` procura `public.database_canary` ao removê-la. A falha não deixa mudança parcial: todas as migrations pendentes rodam numa transação, então nada da `0001` fica no banco e o histórico segue com 1 registro.
-- **Saída:** recrie o banco local (`docker compose down -v` e `docker compose up -d --wait`), ou mova a tabela e rode de novo: `ALTER TABLE <schema>.database_canary SET SCHEMA public;` seguido de `pnpm db:migrate`. Vale só para um banco que aplicou a `0000` com um schema do papel; um banco novo, ou um que já aplicou a `0001`, não é afetado. Não edite a `0000`.
+- **Saída:** no banco da `DATABASE_URL`, mova a tabela com `ALTER TABLE <schema>.database_canary SET SCHEMA public;` e rode `pnpm db:migrate` de novo. Nenhum dado se perde. Não edite a `0000`.
+- **Recriar o banco apaga os dados.** Só faça isso num banco descartável, depois de conferir com `docker compose ls` e `docker compose -p <projeto> ps` que o projeto e a porta são os da `DATABASE_URL`. Use o mesmo projeto nos dois comandos: `docker compose -p <projeto> down -v` e `docker compose -p <projeto> up -d --wait`. Sem o `-p`, o Compose pode escolher outro projeto e apagar o volume errado.
+- **Quem é afetado:** só um banco que aplicou a `0000` com um schema do papel. Um banco novo, ou um que já aplicou a `0001`, não é.
 
 ### O `db:migrate` recusou o histórico
 
