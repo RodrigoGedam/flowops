@@ -103,6 +103,19 @@ function migrationsCopy(extras: Extra[] = []): string {
 	return folder;
 }
 
+// Copia as migrations reais e deixa no journal só as `count` primeiras: um banco
+// migrado com ela fica no ponto em que estava antes das seguintes.
+function migrationsUpTo(count: number): string {
+	const folder = migrationsCopy();
+	const journal = readJournal(folder);
+	journal.entries = journal.entries.slice(0, count);
+	writeFileSync(
+		join(folder, "meta", "_journal.json"),
+		JSON.stringify(journal),
+	);
+	return folder;
+}
+
 function readJournal(folder: string): Journal {
 	return JSON.parse(
 		readFileSync(join(folder, "meta", "_journal.json"), "utf8"),
@@ -279,6 +292,73 @@ describe("applyMigrations", () => {
 		expect(await exists(database, "t_9002_newer")).toBe(true);
 	});
 
+	// 2.4a: a 0003 cria `jobs` e troca o índice de `execution_steps` por uma única
+	// de três colunas. Num banco que já tem etapas, ela aplica sem perder linha.
+	it("applies 0003 over a database at 0002 that has steps", async () => {
+		const database = await emptyDatabase("upgrade_0003");
+		await applyMigrations(database.pool, migrationsUpTo(3));
+		expect(await history(database)).toHaveLength(3);
+		expect(await exists(database, "public.jobs")).toBe(false);
+
+		const { pool } = database;
+		const insert = async (query: string, params: unknown[] = []) => {
+			const result = await pool.query<{ id: string }>(query, params);
+			const id = result.rows[0]?.id;
+			if (id === undefined) throw new Error("insert returned no id");
+			return id;
+		};
+		const org = await insert(
+			"insert into organizations (name) values ('Fictitious Org') returning id",
+		);
+		const workflow = await insert(
+			`insert into workflows (organization_id, name, draft_graph, draft_layout)
+			values ($1, 'Fictitious workflow', '{}', '{}') returning id`,
+			[org],
+		);
+		const version = await insert(
+			`insert into workflow_versions (organization_id, workflow_id, number, graph)
+			values ($1, $2, 1, '{}') returning id`,
+			[org, workflow],
+		);
+		for (let i = 0; i < 2; i++) {
+			const execution = await insert(
+				`insert into executions (organization_id, workflow_id, version_id, status, trigger_kind, input)
+				values ($1, $2, $3, 'queued', 'manual', 'null') returning id`,
+				[org, workflow, version],
+			);
+			for (const node of ["t", "is_priority", "set_priority"])
+				await insert(
+					`insert into execution_steps (organization_id, execution_id, node_id, status)
+					values ($1, $2, $3, 'queued') returning id`,
+					[org, execution, node],
+				);
+		}
+		const steps = async () =>
+			(
+				await pool.query<{ row: string }>(
+					"select row(s.*)::text as row from execution_steps s order by id",
+				)
+			).rows.map((row) => row.row);
+		const before = await steps();
+		expect(before).toHaveLength(6);
+
+		await applyMigrations(database.pool);
+
+		expect(await history(database)).toHaveLength(realCount);
+		expect(await exists(database, "public.jobs")).toBe(true);
+		expect(await steps()).toEqual(before);
+		const indexes = await pool.query<{ name: string }>(
+			`select indexname as name from pg_indexes
+			where tablename = 'execution_steps' order by indexname`,
+		);
+		expect(indexes.rows.map((row) => row.name)).toContain(
+			"execution_steps_org_execution_node_key",
+		);
+		expect(indexes.rows.map((row) => row.name)).not.toContain(
+			"execution_steps_execution_idx",
+		);
+	});
+
 	it("rejects an applied migration whose hash changed", async () => {
 		const database = await emptyDatabase("changed_hash");
 		await applyMigrations(database.pool);
@@ -374,7 +454,7 @@ describe("applyMigrations", () => {
 			and table_schema not in ('pg_catalog', 'information_schema')
 			group by table_schema`,
 		);
-		expect(placed.rows).toEqual([{ schema: "public", count: "6" }]);
+		expect(placed.rows).toEqual([{ schema: "public", count: "7" }]);
 	});
 
 	// FLOW-23A-01A: com `public, pg_catalog` no caminho, o `public` vem antes, e uma

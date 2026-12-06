@@ -34,7 +34,7 @@ describe("database", () => {
 		expect(table.rows).toEqual([{ name: "organizations" }]);
 	});
 
-	it("creates the six tables and drops the canary", async () => {
+	it("creates the seven tables and drops the canary", async () => {
 		const result = await database.pool.query<{ name: string }>(
 			`select table_name as name from information_schema.tables
 			where table_schema = 'public' and table_type = 'BASE TABLE'
@@ -44,6 +44,7 @@ describe("database", () => {
 		expect(result.rows.map((row) => row.name)).toEqual([
 			"execution_steps",
 			"executions",
+			"jobs",
 			"organizations",
 			"step_attempts",
 			"workflow_versions",

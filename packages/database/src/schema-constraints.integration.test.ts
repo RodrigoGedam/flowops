@@ -1,5 +1,6 @@
-// Prova, no banco real, as invariantes do schema da 2.3a: isolamento por organização,
-// CHECK, unicidade, versão imutável, rascunho em bytes e retenção. Tudo é SQL direto,
+// Prova, no banco real, as invariantes do schema da 2.3a e da tabela `jobs` (2.4a):
+// isolamento por organização, CHECK, unicidade, versão imutável, rascunho em bytes e
+// retenção. Tudo é SQL direto,
 // porque o que se prova aqui é a regra do próprio banco, e não os tipos do Drizzle.
 import type { PoolClient } from "pg";
 import {
@@ -382,6 +383,24 @@ describe("schema constraints", () => {
 			);
 		});
 
+		it("refuses a job tied to a step of another organization", async () => {
+			await expectRefused(
+				client,
+				() =>
+					insertRow(client, "jobs", {
+						...baseValues("jobs"),
+						organization_id: fx.orgB,
+					}),
+				{ code: FOREIGN_KEY_VIOLATION, constraint: "jobs_step_fk" },
+			);
+			// O mesmo job, na organização da etapa, entra.
+			expect(
+				await attempt(client, () =>
+					insertRow(client, "jobs", baseValues("jobs")),
+				),
+			).toBeUndefined();
+		});
+
 		it("refuses a workflow tied to a missing organization", async () => {
 			await expectRefused(
 				client,
@@ -500,7 +519,7 @@ describe("schema constraints", () => {
 	// caso. Os que têm `refused` violam a restrição indicada; os demais são válidos.
 	type Case = {
 		label: string;
-		table: "executions" | "execution_steps" | "step_attempts";
+		table: "executions" | "execution_steps" | "step_attempts" | "jobs";
 		values: Values;
 		refused?: { code: string; constraint?: string };
 	};
@@ -512,6 +531,7 @@ describe("schema constraints", () => {
 	const longNode = "n".repeat(64);
 	const tooLongNode = "n".repeat(65);
 	const origin = "00000000-0000-7000-8000-0000000000aa";
+	const lease = "00000000-0000-7000-8000-0000000000bb";
 
 	const cases: Case[] = [
 		// executions.status
@@ -837,6 +857,104 @@ describe("schema constraints", () => {
 			},
 			refused: check("step_attempts_error_code_check"),
 		},
+		// jobs: estado, tentativas e lease
+		{
+			label: "job queued without lease",
+			table: "jobs",
+			values: { status: "queued" },
+		},
+		{
+			label: "job running with one attempt and a lease",
+			table: "jobs",
+			values: {
+				status: "running",
+				attempt_count: 1,
+				lease_token: lease,
+				locked_until: now,
+			},
+		},
+		{
+			label: "job succeeded after four attempts",
+			table: "jobs",
+			values: { status: "succeeded", attempt_count: 4 },
+		},
+		{
+			label: "job failed without lease",
+			table: "jobs",
+			values: { status: "failed", attempt_count: 2 },
+		},
+		{
+			label: "job status canceled",
+			table: "jobs",
+			values: { status: "canceled" },
+			refused: check("jobs_status_check"),
+		},
+		{
+			label: "job attempt_count -1",
+			table: "jobs",
+			values: { attempt_count: -1 },
+			refused: check("jobs_attempt_count_check"),
+		},
+		{
+			label: "job attempt_count 5",
+			table: "jobs",
+			values: { status: "failed", attempt_count: 5 },
+			refused: check("jobs_attempt_count_check"),
+		},
+		{
+			label: "job running with attempt_count 0",
+			table: "jobs",
+			values: {
+				status: "running",
+				attempt_count: 0,
+				lease_token: lease,
+				locked_until: now,
+			},
+			refused: check("jobs_running_attempt_check"),
+		},
+		{
+			label: "job running without lease_token",
+			table: "jobs",
+			values: { status: "running", attempt_count: 1, locked_until: now },
+			refused: check("jobs_lease_token_state_check"),
+		},
+		{
+			label: "job running without locked_until",
+			table: "jobs",
+			values: { status: "running", attempt_count: 1, lease_token: lease },
+			refused: check("jobs_locked_until_state_check"),
+		},
+		{
+			label: "job queued with a lease_token",
+			table: "jobs",
+			values: { lease_token: lease },
+			refused: check("jobs_lease_token_state_check"),
+		},
+		{
+			label: "job succeeded with locked_until",
+			table: "jobs",
+			values: {
+				status: "succeeded",
+				attempt_count: 1,
+				locked_until: now,
+			},
+			refused: check("jobs_locked_until_state_check"),
+		},
+		{
+			label: "job without run_at",
+			table: "jobs",
+			values: { run_at: null },
+			refused: { code: NOT_NULL_VIOLATION },
+		},
+		{
+			label: "job for a node without a step",
+			table: "jobs",
+			values: { node_id: "no_step" },
+			refused: {
+				code: FOREIGN_KEY_VIOLATION,
+				constraint: "jobs_step_fk",
+			},
+		},
 	];
 
 	function baseValues(table: Case["table"]): Values {
@@ -864,6 +982,14 @@ describe("schema constraints", () => {
 					number: 1,
 					status: "running",
 					started_at: now,
+				};
+			case "jobs":
+				return {
+					organization_id: fx.orgA,
+					execution_id: fx.executionA,
+					node_id: "seed_node",
+					status: "queued",
+					run_at: now,
 				};
 		}
 	}
@@ -902,7 +1028,8 @@ describe("schema constraints", () => {
 					'executions'::regclass,
 					'execution_steps'::regclass,
 					'step_attempts'::regclass,
-					'workflow_versions'::regclass
+					'workflow_versions'::regclass,
+					'jobs'::regclass
 				)
 				order by c.conname`,
 			);
@@ -957,6 +1084,78 @@ describe("schema constraints", () => {
 				},
 			);
 		});
+
+		// ENG-J08. O primeiro job já terminou: o índice parcial de job ativo não se
+		// aplica a ele, e a recusa só pode vir da única (execution_id, node_id).
+		it("refuses a second job for the same node, even after the first finished", async () => {
+			await insertRow(client, "jobs", {
+				...baseValues("jobs"),
+				status: "succeeded",
+				attempt_count: 1,
+			});
+
+			await expectRefused(
+				client,
+				() => insertRow(client, "jobs", baseValues("jobs")),
+				{
+					code: UNIQUE_VIOLATION,
+					constraint: "jobs_execution_node_key",
+				},
+			);
+			const jobs = await client.query(
+				"select 1 from jobs where execution_id = $1",
+				[fx.executionA],
+			);
+			expect(jobs.rowCount).toBe(1);
+		});
+
+		// ENG-S15: um só job `queued` ou `running` por execução.
+		it("refuses a second active job in the execution until the first finishes", async () => {
+			await insertRow(client, "execution_steps", {
+				organization_id: fx.orgA,
+				execution_id: fx.executionA,
+				node_id: "next_node",
+				status: "queued",
+			});
+			const first = await insertRow(client, "jobs", baseValues("jobs"));
+			const next = { ...baseValues("jobs"), node_id: "next_node" };
+
+			await expectRefused(client, () => insertRow(client, "jobs", next), {
+				code: UNIQUE_VIOLATION,
+				constraint: "jobs_active_execution_idx",
+			});
+			// Também com o primeiro em `running`.
+			await client.query(
+				`update jobs set status = 'running', attempt_count = 1,
+				lease_token = $2, locked_until = now() where id = $1`,
+				[first, lease],
+			);
+			await expectRefused(client, () => insertRow(client, "jobs", next), {
+				code: UNIQUE_VIOLATION,
+				constraint: "jobs_active_execution_idx",
+			});
+
+			await client.query(
+				`update jobs set status = 'succeeded', lease_token = null,
+				locked_until = null where id = $1`,
+				[first],
+			);
+			expect(
+				await attempt(client, () => insertRow(client, "jobs", next)),
+			).toBeUndefined();
+			// Outra execução tem o próprio job ativo, sem conflito.
+			expect(
+				await attempt(client, () =>
+					insertRow(client, "jobs", {
+						organization_id: fx.orgB,
+						execution_id: fx.executionB,
+						node_id: "seed_node",
+						status: "queued",
+						run_at: now,
+					}),
+				),
+			).toBeUndefined();
+		});
 	});
 
 	describe("retention", () => {
@@ -968,7 +1167,21 @@ describe("schema constraints", () => {
 			return Number(result.rows[0]?.count);
 		}
 
-		it("deleting an execution deletes its steps and attempts", async () => {
+		it("deleting an execution deletes its steps, attempts and jobs", async () => {
+			await insertRow(client, "jobs", {
+				...baseValues("jobs"),
+				status: "running",
+				attempt_count: 2,
+				lease_token: lease,
+				locked_until: now,
+			});
+			await insertRow(client, "jobs", {
+				organization_id: fx.orgB,
+				execution_id: fx.executionB,
+				node_id: "seed_node",
+				status: "queued",
+				run_at: now,
+			});
 			await insertRow(client, "step_attempts", {
 				...baseValues("step_attempts"),
 				number: 1,
@@ -984,6 +1197,7 @@ describe("schema constraints", () => {
 				await count("execution_steps", "execution_id", fx.executionA),
 			).toBe(1);
 			expect(await count("step_attempts", "step_id", fx.stepA)).toBe(2);
+			expect(await count("jobs", "execution_id", fx.executionA)).toBe(1);
 
 			await client.query("delete from executions where id = $1", [
 				fx.executionA,
@@ -993,10 +1207,12 @@ describe("schema constraints", () => {
 				await count("execution_steps", "execution_id", fx.executionA),
 			).toBe(0);
 			expect(await count("step_attempts", "step_id", fx.stepA)).toBe(0);
+			expect(await count("jobs", "execution_id", fx.executionA)).toBe(0);
 			// A outra organização não é tocada.
 			expect(
 				await count("execution_steps", "execution_id", fx.executionB),
 			).toBe(1);
+			expect(await count("jobs", "execution_id", fx.executionB)).toBe(1);
 		});
 
 		it("deleting the origin of a reprocessing nulls only reprocessed_from", async () => {

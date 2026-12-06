@@ -1,4 +1,4 @@
-// Schema real do MVP (subetapa 2.3a): seis tabelas, com as invariantes garantidas
+// Schema real do MVP (subetapas 2.3a e 2.4a): sete tabelas, com as invariantes garantidas
 // pelo próprio banco. Fica num arquivo só, para o drizzle-kit e o db:check não
 // precisarem resolver imports entre arquivos do schema.
 //
@@ -19,6 +19,7 @@ import {
 	text,
 	timestamp,
 	unique,
+	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
 
@@ -234,9 +235,14 @@ export const executionSteps = pgTable(
 			table.organizationId,
 			table.id,
 		),
-		index("execution_steps_execution_idx").on(
+		// Exigida pela FK dos jobs (2.4a), que liga o job à etapa do mesmo nó na mesma
+		// organização. Também serve de índice da FK desta tabela para a execução,
+		// porque começa por `(organization_id, execution_id)`: por isso o antigo
+		// `execution_steps_execution_idx`, com só essas duas colunas, saiu.
+		unique("execution_steps_org_execution_node_key").on(
 			table.organizationId,
 			table.executionId,
+			table.nodeId,
 		),
 		// ENG-G02: mesmo formato do ID do nó no grafo.
 		check(
@@ -269,6 +275,81 @@ export const executionSteps = pgTable(
 		check(
 			"execution_steps_error_code_state_check",
 			sql`(${table.errorCode} is not null) = (${table.status} = 'failed')`,
+		),
+	],
+);
+
+// Fila de jobs no próprio PostgreSQL (ADR 0002, engine.md seção 6). Um job leva
+// uma etapa ao worker; a captura, o lease e o fencing são da 2.4b.
+export const jobs = pgTable(
+	"jobs",
+	{
+		id: id(),
+		createdAt: createdAt(),
+		organizationId: uuid("organization_id").notNull(),
+		executionId: uuid("execution_id").notNull(),
+		nodeId: text("node_id").notNull(),
+		status: text("status").notNull(),
+		// Sem valor padrão: quem grava informa o relógio. O disparo usa
+		// clock_timestamp(), e não o now() do início da transação.
+		runAt: timestamp("run_at", { withTimezone: true }).notNull(),
+		attemptCount: integer("attempt_count").notNull().default(0),
+		leaseToken: uuid("lease_token"),
+		lockedUntil: timestamp("locked_until", { withTimezone: true }),
+	},
+	(table) => [
+		// O job aponta a etapa do mesmo nó, na mesma execução e organização: não
+		// existe job sem etapa, nem ligado a uma etapa de outra organização. Apagar a
+		// execução apaga as etapas e, por elas, os jobs.
+		foreignKey({
+			name: "jobs_step_fk",
+			columns: [table.organizationId, table.executionId, table.nodeId],
+			foreignColumns: [
+				executionSteps.organizationId,
+				executionSteps.executionId,
+				executionSteps.nodeId,
+			],
+		}).onDelete("cascade"),
+		// Um job por etapa (ENG-J01 e J08): retentativas reutilizam o job, e um
+		// sucessor duplicado é recusado aqui.
+		unique("jobs_execution_node_key").on(table.executionId, table.nodeId),
+		// Índice da FK acima, que começa pelas mesmas três colunas. É um índice
+		// comum: a unicidade já vem da única acima, e uma segunda única daria duas
+		// constraints diferentes para a mesma violação.
+		index("jobs_step_idx").on(
+			table.organizationId,
+			table.executionId,
+			table.nodeId,
+		),
+		// No máximo um job ativo por execução (ENG-S15). O MVP executa uma etapa de
+		// cada vez: a 2.5 precisa concluir o job atual antes de inserir o sucessor,
+		// na mesma transação, ou este índice recusa a inserção. Ramos paralelos, se um
+		// dia existirem, exigem remover este índice.
+		uniqueIndex("jobs_active_execution_idx")
+			.on(table.executionId)
+			.where(sql`${table.status} in ('queued', 'running')`),
+		check(
+			"jobs_status_check",
+			sql`${table.status} in ('queued', 'running', 'succeeded', 'failed')`,
+		),
+		// 0 antes da primeira captura; no máximo 4 tentativas (ENG-J11).
+		check(
+			"jobs_attempt_count_check",
+			sql`${table.attemptCount} between 0 and 4`,
+		),
+		// Um job capturado já começou uma tentativa.
+		check(
+			"jobs_running_attempt_check",
+			sql`${table.status} <> 'running' or ${table.attemptCount} >= 1`,
+		),
+		// O lease existe exatamente quando o job está `running`: token e prazo juntos.
+		check(
+			"jobs_lease_token_state_check",
+			sql`(${table.leaseToken} is not null) = (${table.status} = 'running')`,
+		),
+		check(
+			"jobs_locked_until_state_check",
+			sql`(${table.lockedUntil} is not null) = (${table.status} = 'running')`,
 		),
 	],
 );

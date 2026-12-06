@@ -22,6 +22,13 @@
       "when": 1796570259023,
       "tag": "0002_add_version_immutability_and_reprocess_fk",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796599697779,
+      "tag": "0003_add_jobs_table",
+      "breakpoints": true
     }
   ]
 }

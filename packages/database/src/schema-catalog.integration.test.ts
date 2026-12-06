@@ -838,7 +838,7 @@ describe("database catalog", () => {
 		);
 		const expected = tables.map((table) => table.label);
 
-		expect(expected).toHaveLength(6);
+		expect(expected).toHaveLength(7);
 		expect(result.rows.map((row) => row.name).sort()).toEqual(
 			expected.sort(),
 		);
@@ -949,6 +949,37 @@ describe("database catalog", () => {
 					"alter table execution_steps drop constraint execution_steps_execution_node_key",
 				table: schema.executionSteps,
 				expected: "única execution_steps_execution_node_key: ausente",
+			},
+			{
+				label: "a partial index predicate that also covers finished jobs",
+				mutation: `drop index jobs_active_execution_idx;
+					create unique index jobs_active_execution_idx on jobs (execution_id)
+					where status in ('queued', 'running', 'failed')`,
+				table: schema.jobs,
+				expected: "índice jobs_active_execution_idx: esperado",
+			},
+			{
+				label: "a partial index that lost its predicate",
+				mutation: `drop index jobs_active_execution_idx;
+					create unique index jobs_active_execution_idx on jobs (execution_id)`,
+				table: schema.jobs,
+				expected: "índice jobs_active_execution_idx: esperado",
+			},
+			{
+				label: "the job foreign key without ON DELETE CASCADE",
+				mutation: `alter table jobs drop constraint jobs_step_fk,
+					add constraint jobs_step_fk foreign key (organization_id, execution_id, node_id)
+					references execution_steps (organization_id, execution_id, node_id)`,
+				table: schema.jobs,
+				expected: "FK jobs_step_fk: esperado",
+			},
+			{
+				label: "the old execution_steps index added back by hand",
+				mutation:
+					"create index execution_steps_execution_idx on execution_steps (organization_id, execution_id)",
+				table: schema.executionSteps,
+				expected:
+					"índice execution_steps_execution_idx: existe no banco",
 			},
 			{
 				label: "a changed column type",
