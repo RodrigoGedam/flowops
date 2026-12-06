@@ -44,7 +44,7 @@ Numa falha, o comando mostra a etapa e, se houver, o código (um SQLSTATE de uma
 
 A senha em `docker-compose.yml` e em `.env.example` é fictícia e vale só para o banco local e o do CI. A porta é publicada só em `127.0.0.1`.
 
-`docker compose down` para o banco e mantém os dados. `docker compose down -v` também apaga o volume deste projeto.
+`docker compose -p <projeto> down` para o banco e mantém os dados. `docker compose -p <projeto> down -v` também apaga o volume do projeto, com **todos** os bancos que estão nele. Use o mesmo `-p` com que o projeto foi iniciado; `docker compose ls` mostra os nomes.
 
 ### Porta 5432 ocupada
 
@@ -77,7 +77,6 @@ Nos testes, não limpe o banco com `TRUNCATE`: use `begin` e `rollback`, ou um b
 - **Sintoma:** `Falha ao aplicar as migrations (etapa: aplicação, código: 42P01)` num banco que aplicou só a `0000`.
 - **Causa:** a `0000` criou `database_canary` sem schema, antes de o `db:migrate` fixar o `search_path`. Se o banco tinha um schema com o nome do papel (por exemplo, `flowops`), a tabela foi para ele, e a `0001` procura `public.database_canary` ao removê-la. A falha não deixa mudança parcial: todas as migrations pendentes rodam numa transação, então nada da `0001` fica no banco e o histórico segue com 1 registro.
 - **Saída:** no banco da `DATABASE_URL`, mova a tabela com `ALTER TABLE <schema>.database_canary SET SCHEMA public;` e rode `pnpm db:migrate` de novo. Nenhum dado se perde. Não edite a `0000`.
-- **Recriar o banco apaga os dados.** Só faça isso num banco descartável, depois de conferir com `docker compose ls` e `docker compose -p <projeto> ps` que o projeto e a porta são os da `DATABASE_URL`. Use o mesmo projeto nos dois comandos: `docker compose -p <projeto> down -v` e `docker compose -p <projeto> up -d --wait`. Sem o `-p`, o Compose pode escolher outro projeto e apagar o volume errado.
 - **Quem é afetado:** só um banco que aplicou a `0000` com um schema do papel. Um banco novo, ou um que já aplicou a `0001`, não é.
 
 ### O `db:migrate` recusou o histórico
@@ -90,7 +89,7 @@ Antes de aplicar, o `db:migrate` exige que o que está no banco seja o começo d
 - **Journal fora de ordem ou data diferente:** uma migration mais antiga entrou depois (por exemplo, vinda de outra branch). Apague a que ainda não foi aplicada e gere de novo.
 - **Arquivos mudaram durante a execução:** o banco recebeu no máximo a versão validada, que pode não ser mais a dos arquivos. Compare os dois antes de rodar de novo; num banco local descartável, recrie.
 - **Banco não confere depois da migração:** algo alterou a tabela de controle durante a execução. Revise o banco antes de continuar.
-- **Banco local descartável:** `docker compose down -v` apaga os dados deste projeto e permite migrar do zero.
+- **Volume local inteiro descartável:** `docker compose -p <projeto> down -v` apaga **todos** os bancos do volume do projeto e permite migrar do zero. Não use se algum deles precisar ser mantido.
 
 Duas execuções simultâneas entram em fila: a segunda espera a primeira terminar.
 

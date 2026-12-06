@@ -1209,6 +1209,7 @@
 
 - **Origem:** a reinspeção final do GPT-6.2 Sol high, em `df4a706`, aprovou a correção do FLOW-23A-01A e deixou um achado alto, só de documentação (FLOW-23A-01B-COMPOSE). O README sugeria `docker compose down -v` sem identificar o projeto, o que poderia apagar o volume de outro banco local.
 - **Decisão do Rodrigo:** com as 2 rodadas esgotadas, o tech lead (Claude Opus 5.5) corrige só esse parágrafo, sem nova rodada do worker, e o Codex confere o commit.
-- **Correção:** o `ALTER TABLE ... SET SCHEMA public` virou a saída padrão. Recriar o banco ficou restrito a um banco descartável, com o projeto conferido e o mesmo `-p` nos dois comandos.
+- **Primeira correção (`3ea1946`):** o `ALTER TABLE ... SET SCHEMA public` virou a saída padrão, e recriar o banco ficou restrito a um banco descartável, com `-p` explícito. O Codex manteve o achado alto: o `down -v` apaga a instância inteira, inclusive outros bancos do mesmo volume.
+- **Segunda correção, também autorizada pelo Rodrigo:** a opção de recriar o banco saiu do parágrafo, e o `ALTER TABLE` é a única saída. As outras duas menções a `down -v` no README, anteriores à 2.3a, ganharam `-p <projeto>` e o aviso de que o comando apaga todos os bancos do volume.
 - **Provas do tech lead** num clone limpo de `df4a706`, todas com 0: os 7 passos do CI (`test`: 801 aprovados e 2 pulados), `db:check`, `test:integration` (155 aprovados e 3 pulados), o autoteste da higiene, `history` e `db:migrate` duas vezes num projeto Compose isolado, sem restos.
 - **Estado:** em andamento, aguardando a conferência do Codex e a aprovação do Rodrigo.
