@@ -270,9 +270,11 @@ export async function applyMigrations(
 		await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK_KEY]);
 		// As migrations criam tabelas sem schema, mas as FKs apontam para `public`. Com o
 		// padrão `"$user", public`, um schema com o nome do papel receberia as tabelas e a
-		// FK falharia. Fixar o caminho faz `public` ser o schema de criação (e o `pg_catalog`
-		// não pode ser sombreado por um schema de nome igual ao de uma função nativa).
-		await client.query("set search_path to public, pg_catalog");
+		// FK falharia. Com só `public` no caminho, ele é o schema de criação. O `pg_catalog`
+		// fica de fora de propósito: o PostgreSQL o consulta primeiro quando não está na
+		// lista, então uma `public.now()` não sombreia a função nativa nos defaults. Listar
+		// `public, pg_catalog` faria o contrário, pois a ordem escrita vale.
+		await client.query("set search_path to public");
 		onStage("validação do histórico");
 		// A cópia só é feita com a trava na mão: durante a espera os arquivos
 		// podem mudar.

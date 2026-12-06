@@ -27,7 +27,7 @@ docker compose up -d --wait
 pnpm db:migrate
 ```
 
-`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. Durante a migração, a conexão usa `search_path` igual a `public, pg_catalog`: as tabelas sempre ficam em `public`, mesmo que exista um schema com o nome do papel. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade. Há regras para a `DATABASE_URL`:
+`pnpm db:migrate` compila o pacote e aplica o que falta. Rodar de novo não repete migrations. Durante a migração, a conexão usa `search_path` igual a `public` (o `pg_catalog` não entra na lista de propósito: o PostgreSQL o consulta primeiro, e uma função de `public` não sombreia as nativas): as tabelas sempre ficam em `public`, mesmo que exista um schema com o nome do papel. O `DATABASE_URL` vem do ambiente ou do `.env` da raiz; a variável do ambiente tem prioridade. Há regras para a `DATABASE_URL`:
 
 - host, porta, usuário e senha vão antes do nome do banco, em `postgres://usuario:senha@host:porta/banco`;
 - na query, **só** `sslmode` e `application_name` são aceitos;
@@ -71,6 +71,12 @@ O que o schema do Drizzle não descreve vai numa migration escrita à mão: hoje
 Não use `drizzle-kit push`: ele altera o banco sem deixar migration. Não edite nem apague uma migration já aplicada; crie outra. O `db:check` não lê o SQL. O `pnpm test:integration` compara o banco migrado com o schema: colunas, chave primária, únicas, FKs (com as ações de `ON DELETE`), `CHECK` e índices. Uma edição à mão em qualquer um deles reprova o teste.
 
 Nos testes, não limpe o banco com `TRUNCATE`: use `begin` e `rollback`, ou um banco novo. O trigger da versão imutável recusa o `TRUNCATE ... CASCADE` de `workflows` e de `workflow_versions`.
+
+### O `db:migrate` falha com `42P01` e a canária está no schema do papel
+
+- **Sintoma:** `Falha ao aplicar as migrations (etapa: aplicação, código: 42P01)` num banco que aplicou só a `0000`.
+- **Causa:** a `0000` criou `database_canary` sem schema, antes de o `db:migrate` fixar o `search_path`. Se o banco tinha um schema com o nome do papel (por exemplo, `flowops`), a tabela foi para ele, e a `0001` procura `public.database_canary` ao removê-la. A falha não deixa mudança parcial: todas as migrations pendentes rodam numa transação, então nada da `0001` fica no banco e o histórico segue com 1 registro.
+- **Saída:** recrie o banco local (`docker compose down -v` e `docker compose up -d --wait`), ou mova a tabela e rode de novo: `ALTER TABLE <schema>.database_canary SET SCHEMA public;` seguido de `pnpm db:migrate`. Vale só para um banco que aplicou a `0000` com um schema do papel; um banco novo, ou um que já aplicou a `0001`, não é afetado. Não edite a `0000`.
 
 ### O `db:migrate` recusou o histórico
 

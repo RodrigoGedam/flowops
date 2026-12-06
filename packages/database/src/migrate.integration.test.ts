@@ -377,6 +377,40 @@ describe("applyMigrations", () => {
 		expect(placed.rows).toEqual([{ schema: "public", count: "6" }]);
 	});
 
+	// FLOW-23A-01A: com `public, pg_catalog` no caminho, o `public` vem antes, e uma
+	// `public.now()` preexistente sombrearia a nativa nos defaults de `created_at`.
+	// Sem o `pg_catalog` na lista, o PostgreSQL o consulta primeiro.
+	it("keeps pg_catalog.now() in the created_at defaults when public has its own now()", async () => {
+		const database = await emptyDatabase("shadowed_now");
+		await database.pool.query(
+			`create function public.now() returns timestamptz
+			language sql as $$ select '2000-01-01 00:00:00+00'::timestamptz $$`,
+		);
+
+		await applyMigrations(database.pool);
+
+		// Funções do `pg_catalog` são objetos fixos: o PostgreSQL não grava dependência
+		// sobre elas. Se algum default de `created_at` apontasse para `public.now()`, a
+		// dependência apareceria aqui.
+		const shadowed = await database.pool.query<{ table: string }>(
+			`select c.relname as table
+			from pg_depend dep
+			join pg_attrdef d on dep.classid = 'pg_attrdef'::regclass and dep.objid = d.oid
+			join pg_class c on c.oid = d.adrelid
+			join pg_proc p on dep.refclassid = 'pg_proc'::regclass and p.oid = dep.refobjid
+			where p.proname = 'now' and p.pronamespace = 'public'::regnamespace
+			order by c.relname`,
+		);
+		expect(shadowed.rows).toEqual([]);
+
+		// E o valor gravado vem do relógio, não da função de 2000.
+		const inserted = await database.pool.query<{ year: number }>(
+			`insert into organizations (name) values ('Fictitious Organization')
+			returning extract(year from created_at)::int as year`,
+		);
+		expect(inserted.rows[0]?.year).toBeGreaterThanOrEqual(2026);
+	});
+
 	it("rejects a database ahead of the journal", async () => {
 		const database = await emptyDatabase("ahead");
 		await applyMigrations(database.pool, migrationsCopy([newer]));
