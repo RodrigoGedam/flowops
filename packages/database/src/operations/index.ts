@@ -1,4 +1,4 @@
-// Subcaminho `@flowops/database/operations`: operações de publicação e arquivamento.
+// Subcaminho `@flowops/database/operations`: publicação, arquivamento e seed.
 export { archiveWorkflow, type ArchiveWorkflowInput } from "./archive.js";
 export {
 	publishDraft,
@@ -6,6 +6,11 @@ export {
 	type PublishDraftInput,
 	type PublishGraphInput,
 } from "./publish.js";
+export {
+	SEED_ORGANIZATION_ID,
+	SEED_WORKFLOW_ID,
+	seedLocalData,
+} from "./seed.js";
 export type {
 	ArchiveWorkflowResult,
 	GraphInvalid,
