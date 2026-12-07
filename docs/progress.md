@@ -257,20 +257,22 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (07/12/2026, após a 2.4a)
+## Próxima sessão — ponto de retomada (07/12/2026, após a 2.4b)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b, 2.3a, 2.3b e 2.4a estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b, 2.3a, 2.3b, 2.4a e 2.4b estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
 - **Roteamento original retomado em 06/12/2026**, com o reset da cota do Codex. O roteamento só com o Claude terminou.
     - O Codex revisa as ordens pelo runner `review`.
-    - Cada subetapa segue o roteamento do backlog. Na 2.4b, a Sonnet 5.5 high constrói, e o GPT-6.2 Astra high inspeciona pelo runner `inspect --builder claude`.
+    - Cada subetapa segue o roteamento do backlog. Na 2.5a, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
 - O `packages/workflow-engine` deixou de ser exclusivo do Codex depois da 2.2b.
-- Próxima ação: o tech lead levanta as decisões da **2.4b — Captura, lease e fencing** com o Rodrigo e escreve a ordem.
-- Avisos da 2.3a, da 2.3b e da 2.4a para as próximas ordens:
+- Próxima ação: o tech lead levanta as decisões da **2.5a — Executor em `worker_thread`** com o Rodrigo e escreve a ordem.
+- Avisos da 2.3a à 2.4b para as próximas ordens:
     - o input JSON `null` é diferente do `NULL` do SQL. A 2.4a (disparo) já o preserva; a 3.4b (reprocessamento) precisa preservá-lo e testá-lo;
     - os testes não limpam o banco com `TRUNCATE`; usam rollback ou um banco novo;
     - operações com transação usam o `inReadCommitted` (`packages/database/src/operations/workflow-lock.ts`), e não o `db.transaction` do Drizzle 0.45.4, que não devolve a conexão ao pool se o `BEGIN` falhar;
     - toda gravação de versão passa pelas operações da 2.3b, porque o número depende da trava do workflow;
     - a 2.5b conclui o job atual antes de inserir o sucessor, na mesma transação, ou o índice parcial `jobs_active_execution_idx` recusa a inserção;
+    - a 2.5b grava a conclusão e a retentativa dentro do `withLease`, usa o `failStepTerminally` na falha sem retentativa e na 4ª tentativa, e resolve o que restou do FLOW-24B-05;
+    - a 2.5c guarda `jobId` e `leaseToken` da captura e abandona o resultado quando o heartbeat responde `lease_lost`;
     - a 2.6a registra só o `safeErrorCode` de uma falha do banco, valida o formato UUID dos IDs antes de chamar as operações e traduz as recusas para 404, 409, 413 e 422.
 - API atual do motor:
     - `readJson` e `readJsonBytes` (2.1a);
@@ -292,8 +294,7 @@
     - FLOW-15A-04 e 15 a 17 (banco);
     - FLOW-15B-12 a 16 (API);
     - FLOW-23B-OBS-IDLE-END (teste de `database.integration.test.ts`: conferir o retorno do `pg_terminate_backend`, dar prazo à espera pelo `end` e restaurar o mock mesmo se o pool não fechar);
-    - FLOW-24A-03, o que restou (nota técnica da 2.4a e comentário em `trigger.ts`: o planejador só confere se `sourceOutput` está presente conforme o tipo do nó; os valores `"true"` e `"false"` são conferidos na publicação);
-    - FLOW-24A-05 (comentário do `lockWorkflow`: a trava não é o primeiro comando no seed).
+    - FLOW-24B-05, o que restou, para a 2.5b (`withLease`: um `leaseToken` com U+0000 lança `22021` em vez de devolver `lease_lost`. Trocar um token fora do formato UUID por `null` antes da consulta, testar pelos dois caminhos e ajustar a frase da nota técnica da 2.4b).
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
     - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
@@ -1452,3 +1453,18 @@
 - **Último commit verde** `d866d5e`, o último commit de código provado.
 - **Próxima ação** O tech lead reproduz as provas num clone descartável, encaminha a correção à reinspeção e apresenta o resultado ao Rodrigo. Push, PR e integração continuam sem autorização.
 - **Estado** em andamento.
+
+### 2.4b — Reinspeção e integração (07/12/2026)
+
+- **Revisão da ordem:** Codex, APPROVED na primeira rodada. O Rodrigo aprovou a ordem, que entrou em `0aa587b`.
+- **Reinspeção** do GPT-6.2 Astra high em `74da4f5`, em sessão nova:
+    - a primeira chamada falhou sem veredito, porque a cota do Codex acabou; a mesma inspeção rodou depois do reset;
+    - resultado: **REVISE**, com um achado médio, o restante do FLOW-24B-05. As outras correções foram aceitas;
+    - o tech lead o considerou baixo. Num PostgreSQL 18.7 descartável, um token com U+0000 gerou `22021`, sem o token na mensagem. O token vem sempre da captura, e nada é gravado;
+    - o Rodrigo aceitou encerrar as correções na rodada 1 e levar o caso ao backlog, para a 2.5b.
+- **Provas do tech lead** no clone limpo de `74da4f5`, todas com 0: os 7 passos do CI (`test`: 811 aprovados e 2 pulados), `db:check`, `test:integration` (274 aprovados e 3 pulados), o autoteste da higiene, `history` e `db:migrate` duas vezes num projeto Compose isolado, sem restos.
+- **Publicação**, autorizada pelo Rodrigo: PR [#16](https://github.com/RodrigoGedam/flowops/pull/16), com `verify` e `integration` passando em `74da4f5`.
+- **Integração**, aprovada pelo Rodrigo: fast-forward da `main` até `74da4f5`, `history` e `index` com 0, e push. O PR #16 ficou merged, e a branch remota e o worktree foram removidos.
+- **Worker:** Claude Sonnet 5.5 high, pedido e observado, na construção e na correção.
+- **Último commit verde:** `74da4f5`.
+- **Estado:** concluído e validado.
