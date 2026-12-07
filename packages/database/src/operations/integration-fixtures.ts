@@ -512,3 +512,158 @@ export async function untilLeaseExpires(
 		await delay(50);
 	}
 }
+
+// Leva a execução por SQL ao ponto em que o job de `nodeId` espera na fila: o job
+// ativo vira `succeeded`, as etapas de `succeeded` recebem a saída, as de `skipped`
+// recebem o motivo, a execução fica `running` e o job de `nodeId` entra `queued`, com
+// `run_at` vencido. Devolve o ID do job novo.
+export async function advanceExecution(
+	pool: Pool,
+	executionId: string,
+	nodeId: string,
+	done: {
+		succeeded: { nodeId: string; output: string }[];
+		skipped?: { nodeId: string; reason: string }[];
+	},
+): Promise<string> {
+	const client = await pool.connect();
+	try {
+		await client.query("begin");
+		await client.query(
+			`update jobs set status = 'succeeded', lease_token = null, locked_until = null
+			where execution_id = $1 and status in ('queued', 'running')`,
+			[executionId],
+		);
+		for (const step of done.succeeded)
+			await client.query(
+				`update execution_steps set status = 'succeeded', output = $3::jsonb
+				where execution_id = $1 and node_id = $2`,
+				[executionId, step.nodeId, step.output],
+			);
+		for (const step of done.skipped ?? [])
+			await client.query(
+				`update execution_steps set status = 'skipped', skip_reason = $3
+				where execution_id = $1 and node_id = $2`,
+				[executionId, step.nodeId, step.reason],
+			);
+		await client.query(
+			"update executions set status = 'running' where id = $1",
+			[executionId],
+		);
+		const job = await client.query<{ id: string }>(
+			`insert into jobs (organization_id, execution_id, node_id, status, run_at)
+			select organization_id, id, $2, 'queued', clock_timestamp()
+			from executions where id = $1
+			returning id`,
+			[executionId, nodeId],
+		);
+		await client.query("commit");
+		const jobId = job.rows[0]?.id;
+		if (jobId === undefined) throw new Error("fixture job is missing");
+		return jobId;
+	} catch (error) {
+		await client.query("rollback").catch(() => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
+}
+
+export type StepRow = {
+	node_id: string;
+	status: string;
+	skip_reason: string | null;
+	error_code: string | null;
+};
+
+export async function stepsOf(
+	pool: Pool,
+	executionId: string,
+): Promise<StepRow[]> {
+	const result = await pool.query<StepRow>(
+		`select node_id, status, skip_reason, error_code from execution_steps
+		where execution_id = $1 order by node_id`,
+		[executionId],
+	);
+	return result.rows;
+}
+
+export type AttemptRow = {
+	node_id: string;
+	number: number;
+	status: string;
+	error_code: string | null;
+	started_at: string;
+	finished_at: string | null;
+};
+
+// Instantes como texto, em microssegundos, para comparar igualdade exata.
+export async function attemptsOf(
+	pool: Pool,
+	executionId: string,
+): Promise<AttemptRow[]> {
+	const result = await pool.query<AttemptRow>(
+		`select s.node_id, a.number, a.status, a.error_code,
+			a.started_at::text, a.finished_at::text
+		from step_attempts a join execution_steps s on s.id = a.step_id
+		where s.execution_id = $1 order by s.node_id, a.number`,
+		[executionId],
+	);
+	return result.rows;
+}
+
+export type JobRow = {
+	id: string;
+	node_id: string;
+	status: string;
+	attempt_count: number;
+	lease_token: string | null;
+	locked_until: string | null;
+	run_at: string;
+};
+
+export async function jobsOf(
+	pool: Pool,
+	executionId: string,
+): Promise<JobRow[]> {
+	const result = await pool.query<JobRow>(
+		`select id, node_id, status, attempt_count, lease_token,
+			locked_until::text, run_at::text
+		from jobs where execution_id = $1 order by node_id`,
+		[executionId],
+	);
+	return result.rows;
+}
+
+export async function executionStateOf(
+	pool: Pool,
+	executionId: string,
+): Promise<{ status: string; finished_at: string | null }> {
+	const result = await pool.query<{
+		status: string;
+		finished_at: string | null;
+	}>("select status, finished_at::text from executions where id = $1", [
+		executionId,
+	]);
+	const row = result.rows[0];
+	if (!row) throw new Error("execution is missing");
+	return row;
+}
+
+// ENG-S15 depois de uma falha terminal: nenhuma etapa nem job não terminal.
+export async function activeRowsOf(
+	pool: Pool,
+	executionId: string,
+): Promise<{ steps: number; jobs: number }> {
+	const result = await pool.query<{ steps: number; jobs: number }>(
+		`select
+			(select count(*) from execution_steps
+			where execution_id = $1 and status in ('queued', 'running'))::int as steps,
+			(select count(*) from jobs
+			where execution_id = $1 and status in ('queued', 'running'))::int as jobs`,
+		[executionId],
+	);
+	const row = result.rows[0];
+	if (!row) throw new Error("no counts");
+	return row;
+}

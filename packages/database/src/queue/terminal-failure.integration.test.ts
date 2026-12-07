@@ -1,0 +1,293 @@
+// Prova a falha terminal (ENG-S08, S10, S12, J11 e S15) dentro do withLease, como a
+// 2.5b vai chamá-la. O lease é montado por SQL (leaseBySql), e o caso J14 pela
+// captura está em capture.integration.test.ts.
+//
+// A fila é global: cada teste começa sem execuções, e o banco é só deste arquivo.
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+	activeRowsOf,
+	advanceExecution,
+	attemptsOf,
+	executionStateOf,
+	G3,
+	jobsOf,
+	leaseBySql,
+	queueSnapshot,
+	stepsOf,
+	triggerAgain,
+	triggeredExecution,
+} from "../operations/integration-fixtures.js";
+import { startTestDatabase, type TestDatabase } from "../testing/index.js";
+import { withLease } from "./lease.js";
+import type { Lease } from "./results.js";
+import {
+	failStepTerminally,
+	type TerminalOutcome,
+} from "./terminal-failure.js";
+
+describe("terminal failure", () => {
+	let database: TestDatabase;
+
+	beforeAll(async () => {
+		database = await startTestDatabase();
+	});
+
+	afterAll(async () => {
+		await database?.stop();
+	});
+
+	beforeEach(async () => {
+		await database.pool.query("delete from executions");
+	});
+
+	// Falha a etapa do lease dentro do withLease e devolve o relógio da transação.
+	async function failUnderLease(
+		lease: Lease,
+		outcome: TerminalOutcome,
+	): Promise<string> {
+		const result = await withLease(
+			database.db,
+			lease,
+			async (tx, job, ts) => {
+				await failStepTerminally(tx, job, ts, outcome);
+				return ts;
+			},
+		);
+		if (!result.ok) throw new Error("lease lost");
+		return result.value;
+	}
+
+	it("fails the attempt, job, step and execution and skips the descendants (failed outcome)", async () => {
+		const { pool } = database;
+		const { executionId, jobId } = await triggeredExecution(
+			database.db,
+			pool,
+		);
+		const lease = await leaseBySql(pool, jobId);
+
+		const ts = await failUnderLease(lease, {
+			attempt: "failed",
+			errorCode: "output_too_large",
+		});
+
+		expect(await attemptsOf(pool, executionId)).toEqual([
+			{
+				node_id: "t",
+				number: 1,
+				status: "failed",
+				error_code: "output_too_large",
+				started_at: expect.any(String) as unknown,
+				finished_at: expect.any(String) as unknown,
+			},
+		]);
+		expect(await jobsOf(pool, executionId)).toEqual([
+			expect.objectContaining({
+				node_id: "t",
+				status: "failed",
+				attempt_count: 1,
+				lease_token: null,
+				locked_until: null,
+			}),
+		]);
+		expect(await stepsOf(pool, executionId)).toEqual([
+			{
+				node_id: "is_priority",
+				status: "skipped",
+				skip_reason: "upstream_failed",
+				error_code: null,
+			},
+			{
+				node_id: "set_priority",
+				status: "skipped",
+				skip_reason: "upstream_failed",
+				error_code: null,
+			},
+			{
+				node_id: "t",
+				status: "failed",
+				skip_reason: null,
+				error_code: "output_too_large",
+			},
+		]);
+		expect(await activeRowsOf(pool, executionId)).toEqual({
+			steps: 0,
+			jobs: 0,
+		});
+		// Tentativa e execução terminam no mesmo instante, o relógio da transação.
+		const execution = await executionStateOf(pool, executionId);
+		expect(execution.status).toBe("failed");
+		const same = await pool.query<{ same: boolean }>(
+			`select e.finished_at = $2::timestamptz and a.finished_at = $2::timestamptz as same
+			from executions e
+			join execution_steps s on s.execution_id = e.id
+			join step_attempts a on a.step_id = s.id
+			where e.id = $1`,
+			[executionId, ts],
+		);
+		expect(same.rows).toEqual([{ same: true }]);
+	});
+
+	it("marks the attempt abandoned and the step step_attempts_exhausted (abandoned outcome)", async () => {
+		const { pool } = database;
+		const { executionId, jobId } = await triggeredExecution(
+			database.db,
+			pool,
+		);
+		const lease = await leaseBySql(pool, jobId);
+
+		await failUnderLease(lease, { attempt: "abandoned" });
+
+		expect(await attemptsOf(pool, executionId)).toEqual([
+			expect.objectContaining({
+				number: 1,
+				status: "abandoned",
+				error_code: "lease_expired",
+			}),
+		]);
+		expect(await stepsOf(pool, executionId)).toContainEqual({
+			node_id: "t",
+			status: "failed",
+			skip_reason: null,
+			error_code: "step_attempts_exhausted",
+		});
+		expect(await executionStateOf(pool, executionId)).toMatchObject({
+			status: "failed",
+		});
+	});
+
+	it("fails a leaf with no descendants", async () => {
+		const { pool } = database;
+		const { executionId } = await triggeredExecution(database.db, pool);
+		const jobId = await advanceExecution(
+			pool,
+			executionId,
+			"set_priority",
+			{
+				succeeded: [
+					{ nodeId: "t", output: "{}" },
+					{ nodeId: "is_priority", output: '{"result": true}' },
+				],
+			},
+		);
+		const lease = await leaseBySql(pool, jobId);
+
+		await failUnderLease(lease, {
+			attempt: "failed",
+			errorCode: "transform_path_missing",
+		});
+
+		expect(await stepsOf(pool, executionId)).toEqual([
+			expect.objectContaining({
+				node_id: "is_priority",
+				status: "succeeded",
+			}),
+			{
+				node_id: "set_priority",
+				status: "failed",
+				skip_reason: null,
+				error_code: "transform_path_missing",
+			},
+			expect.objectContaining({ node_id: "t", status: "succeeded" }),
+		]);
+		expect(await executionStateOf(pool, executionId)).toMatchObject({
+			status: "failed",
+		});
+		expect(await activeRowsOf(pool, executionId)).toEqual({
+			steps: 0,
+			jobs: 0,
+		});
+	});
+
+	it("keeps branch_not_taken on the other branch of G3", async () => {
+		const { pool } = database;
+		const { executionId } = await triggeredExecution(database.db, pool, G3);
+		const jobId = await advanceExecution(pool, executionId, "high", {
+			succeeded: [
+				{ nodeId: "t", output: "{}" },
+				{ nodeId: "c", output: '{"result": true}' },
+			],
+			skipped: [{ nodeId: "normal", reason: "branch_not_taken" }],
+		});
+		const lease = await leaseBySql(pool, jobId);
+
+		await failUnderLease(lease, {
+			attempt: "failed",
+			errorCode: "transform_path_missing",
+		});
+
+		expect(await stepsOf(pool, executionId)).toEqual([
+			expect.objectContaining({ node_id: "c", status: "succeeded" }),
+			{
+				node_id: "high",
+				status: "failed",
+				skip_reason: null,
+				error_code: "transform_path_missing",
+			},
+			{
+				node_id: "normal",
+				status: "skipped",
+				skip_reason: "branch_not_taken",
+				error_code: null,
+			},
+			{
+				node_id: "summary",
+				status: "skipped",
+				skip_reason: "upstream_failed",
+				error_code: null,
+			},
+			expect.objectContaining({ node_id: "t", status: "succeeded" }),
+		]);
+		expect(await activeRowsOf(pool, executionId)).toEqual({
+			steps: 0,
+			jobs: 0,
+		});
+	});
+
+	it("leaves another execution of the same workflow unchanged", async () => {
+		const { pool, db } = database;
+		const first = await triggeredExecution(db, pool);
+		const second = await triggerAgain(
+			db,
+			pool,
+			first.organizationId,
+			first.workflowId,
+		);
+		await leaseBySql(pool, second.jobId);
+		const lease = await leaseBySql(pool, first.jobId);
+		const before = await queueSnapshot(pool, second.executionId);
+
+		await failUnderLease(lease, {
+			attempt: "failed",
+			errorCode: "fault_injection_disabled",
+		});
+
+		expect(await executionStateOf(pool, first.executionId)).toMatchObject({
+			status: "failed",
+		});
+		expect(await queueSnapshot(pool, second.executionId)).toEqual(before);
+	});
+
+	it("rejects and writes nothing when a descendant is not queued", async () => {
+		const { pool } = database;
+		const { executionId, jobId } = await triggeredExecution(
+			database.db,
+			pool,
+		);
+		const lease = await leaseBySql(pool, jobId);
+		// Estado inconsistente gravado direto: um descendante já pulado.
+		await pool.query(
+			`update execution_steps set status = 'skipped', skip_reason = 'branch_not_taken'
+			where execution_id = $1 and node_id = 'set_priority'`,
+			[executionId],
+		);
+		const before = await queueSnapshot(pool, executionId);
+
+		await expect(
+			failUnderLease(lease, {
+				attempt: "failed",
+				errorCode: "output_too_large",
+			}),
+		).rejects.toThrow("etapas puladas");
+		expect(await queueSnapshot(pool, executionId)).toEqual(before);
+	});
+});
