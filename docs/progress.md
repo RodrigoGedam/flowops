@@ -1355,3 +1355,22 @@
 - **Decisão do Rodrigo** Em 06/12/2026, aprovou corrigir os quatro achados numa rodada curta, antes do PR.
 - **Próxima ação** Na próxima sessão, despachar a correção: um commit do worker, provas em clone limpo e reinspeção só da correção. O push, o PR e a integração ainda não foram autorizados.
 - **Estado** em andamento.
+
+### 2.4a — Rodada 1 de correção
+
+- **Data** 07/12/2026.
+- **Branch e commit** `etapa/2.4a-disparo-transacional`, sobre `48050fd`, num commit só (`fix: address 2.4a inspection findings`).
+- **Alterações realizadas**
+    - FLOW-24A-01: em `trigger.integration.test.ts`, o G1 com os nós em outra ordem (`set_priority`, `is_priority`, `t`) cria 3 etapas e só o job de `t`.
+    - FLOW-24A-02: no mesmo arquivo, duas versões inseridas por SQL, já com as datas e sem `UPDATE`: a de número 2 entra primeiro e com `created_at` anterior ao da 1. A execução fixa a de número 2. Como a 2 entra primeiro, nem o UUIDv7 do `id` segue a ordem do número.
+    - FLOW-24A-03: o comentário em `trigger.ts` e a nota técnica (decisão "O grafo não é validado de novo" e limitação) dizem que o `createExecutionPlan` só confere a topologia, não o `schemaVersion` nem a configuração, e que o disparo depende da validação feita na publicação. O comportamento não mudou.
+    - FLOW-24A-04: no README do pacote, "começam pela trava" vale só para publicação, arquivamento e disparo; o seed é descrito em sequência (dois `INSERT ... ON CONFLICT DO NOTHING`, trava `FOR UPDATE`, leitura da versão e publicação).
+    - Nota técnica: `trigger` passou de 16 para 18 testes, os dois erros propositais da rodada e a nova contagem da integração.
+- **Erros propositais** Aplicados sem commit sobre `48050fd`, com os testes novos, rodando os 22 testes de `src/operations/trigger*`, e desfeitos com edição (`sed`, conferido com `sha1sum` do `trigger.ts`):
+    - job do primeiro nó (`[...plan.nodes.keys()][0]`) no lugar de `plan.root`: saída 1, reprovou só "creates the job of t when the trigger is not the first node";
+    - `orderBy(desc(workflowVersions.createdAt))` no lugar do `number`: saída 1, reprovou só "uses the highest number when created_at is in the reverse order".
+- **Comandos e resultados reais, na árvore de trabalho antes do commit** `trigger.integration` sozinho com 18 aprovados; `format:check`, `lint` e `typecheck` com 0; `test` com 811 aprovados e 2 pulados (0); `test:integration` com 233 aprovados e 3 pulados (0). A higiene do commit e as provas do aceite 1 no clone limpo do HEAD vão no `worker_done`.
+- **Desvios** Nenhum arquivo fora dos permitidos. O teste do FLOW-24A-02 também inverte a ordem do `id`, além do `created_at`, para que nenhuma das duas ordens substitua a do número.
+- **Worker** Claude Sonnet 5.5 high pedido; observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão.
+- **Próxima ação** O tech lead confere as provas, encaminha a correção à reinspeção e apresenta o resultado ao Rodrigo. Push, PR e integração continuam sem autorização.
+- **Estado** em andamento.

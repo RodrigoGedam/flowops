@@ -43,6 +43,21 @@ const FAULT_IN_EACH_BRANCH = `{
 	]
 }`;
 
+// O G1 com os nós em outra ordem: o gatilho `t` é o último. O primeiro job é o da
+// raiz do plano, e não o do primeiro nó da lista.
+const G1_TRIGGER_LAST = `{
+	"schemaVersion": 1,
+	"nodes": [
+		{ "id": "set_priority", "type": "transform", "config": { "mapping": { "orderId": { "path": "order.id" }, "priority": { "value": "high" } } } },
+		{ "id": "is_priority", "type": "condition", "config": { "path": "order.total_cents", "operator": ">", "value": 50000 } },
+		{ "id": "t", "type": "manual_trigger", "config": {} }
+	],
+	"edges": [
+		{ "id": "e1", "source": "t", "target": "is_priority" },
+		{ "id": "e2", "source": "is_priority", "target": "set_priority", "sourceOutput": "true" }
+	]
+}`;
+
 // ENG-P07: 262.131 letras dão 262.145 bytes no JSON compacto, um acima do limite.
 const TOO_LARGE = '{"padding":"' + "a".repeat(262_131) + '"}';
 const TOO_LARGE_WITH_NUL = '{"padding":"' + "a".repeat(262_131) + '\\u0000"}';
@@ -206,6 +221,62 @@ describe("triggerWorkflow", () => {
 				result.executionId,
 			);
 			expect(execution.version_id).toBe(second.versionId);
+		});
+
+		it("creates the job of t when the trigger is not the first node", async () => {
+			const workflowId = await publishedWorkflow(G1_TRIGGER_LAST);
+
+			const result = await trigger(workflowId);
+
+			if (!result.ok) throw new Error(`refused: ${result.code}`);
+			expect(await stepsOf(database.pool, result.executionId)).toEqual([
+				{ node_id: "is_priority", status: "queued" },
+				{ node_id: "set_priority", status: "queued" },
+				{ node_id: "t", status: "queued" },
+			]);
+			expect(await jobsOf(database.pool, result.executionId)).toEqual([
+				expect.objectContaining({
+					node_id: "t",
+					status: "queued",
+					attempt_count: 0,
+				}),
+			]);
+		});
+
+		it("uses the highest number when created_at is in the reverse order", async () => {
+			const workflowId = await createWorkflow(
+				database.pool,
+				organizationId,
+			);
+			// As versões são imutáveis (trigger da 0002): entram já com as datas, sem
+			// UPDATE. A de número 2 é inserida primeiro e com data anterior à da 1, então
+			// nem o created_at nem o UUIDv7 do id seguem a ordem do number.
+			async function insertVersion(
+				number: number,
+				createdAt: string,
+			): Promise<string> {
+				const inserted = await database.pool.query<{ id: string }>(
+					`insert into workflow_versions
+						(organization_id, workflow_id, number, graph, created_at)
+					values ($1, $2, $3, $4::jsonb, $5) returning id`,
+					[organizationId, workflowId, number, g1(), createdAt],
+				);
+				const id = inserted.rows[0]?.id;
+				if (id === undefined) throw new Error("insert returned no id");
+				return id;
+			}
+			const second = await insertVersion(2, "2026-01-01T00:00:00Z");
+			await insertVersion(1, "2026-01-02T00:00:00Z");
+
+			const result = await trigger(workflowId);
+
+			if (!result.ok) throw new Error(`refused: ${result.code}`);
+			expect(result.versionId).toBe(second);
+			const execution = await executionOf(
+				database.pool,
+				result.executionId,
+			);
+			expect(execution.version_id).toBe(second);
 		});
 
 		it("triggers G2 with the flag on", async () => {

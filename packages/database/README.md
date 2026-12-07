@@ -106,7 +106,7 @@ A versão do PostgreSQL está em `src/testing/postgres-image.ts`. O `docker-comp
 
 ## Operações e seed
 
-O subcaminho `@flowops/database/operations` exporta as operações de banco do workflow. Todas recebem o `db` do `createDatabase`, abrem a própria transação em `READ COMMITTED` explícito e começam pela trava na linha do workflow, filtrada pela organização (ENG-P15 e P21): `SELECT ... FOR UPDATE` na publicação, no arquivamento e no seed, e `SELECT ... FOR SHARE` no disparo. As decisões estão nas notas técnicas [2.3b](../../docs/technical/2.3b-publicacao-e-arquivamento.md) e [2.4a](../../docs/technical/2.4a-disparo-transacional.md).
+O subcaminho `@flowops/database/operations` exporta as operações de banco do workflow. Todas recebem o `db` do `createDatabase` e abrem a própria transação em `READ COMMITTED` explícito. A publicação, o arquivamento e o disparo começam pela trava na linha do workflow, filtrada pela organização (ENG-P15 e P21): `SELECT ... FOR UPDATE` na publicação e no arquivamento, e `SELECT ... FOR SHARE` no disparo. O seed não começa pela trava: primeiro faz dois `INSERT ... ON CONFLICT DO NOTHING`, da organização e do workflow; depois trava o workflow com `FOR UPDATE`, filtrado pela organização, e só então lê se já há versão e, se não houver, publica. As decisões estão nas notas técnicas [2.3b](../../docs/technical/2.3b-publicacao-e-arquivamento.md) e [2.4a](../../docs/technical/2.4a-disparo-transacional.md).
 
 | Função            | Entrada, além do `db`                                             | Sucesso                                |
 | ----------------- | ----------------------------------------------------------------- | -------------------------------------- |
