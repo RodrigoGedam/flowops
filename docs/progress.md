@@ -1306,3 +1306,40 @@
 - **Worker:** Claude Sonnet 5.5 high, pedido e observado.
 - **Último commit verde:** `9e3f008`.
 - **Estado:** concluído e validado.
+
+## 2.4a — Disparo transacional
+
+- **Data** 06/12/2026.
+- **Fase / ID** Etapa 2 / 2.4a.
+- **Branch e commits** `etapa/2.4a-disparo-transacional`, criada sobre a `main` em `29040fc`. Os commits são `c1f9507` (`prepareInput` e testes), `d7b4144` (tabela `jobs`, migration `0003` e testes de schema) e `4a2175e` (`triggerWorkflow` e testes), seguidos por este commit de documentação.
+- **Objetivo e aceite** Criar a tabela `jobs` e a operação que dispara um workflow, gravando a execução, as etapas e o primeiro job na mesma transação. A [ordem aprovada](work-orders/2.4a.md) define os doze aceites.
+- **Alterações realizadas**
+    - `packages/workflow-engine/src/input/prepare.ts` e `prepare.test.ts` (9 testes), exportado pelo `index.ts`.
+    - `packages/database/src/schema/tables.ts`: tabela `jobs`; em `execution_steps`, a única `execution_steps_org_execution_node_key` no lugar do índice `execution_steps_execution_idx`. Migration `0003_add_jobs_table.sql`, snapshot e journal.
+    - Testes de schema: casos de `jobs` em `schema-constraints` (aceitos e recusados, J08, job ativo, organização e cascata), casos de adulteração em `schema-catalog` (predicado do índice parcial, `ON DELETE` da FK e índice antigo recolocado), migração de um banco na `0002` com etapas em `migrate`, e a lista de sete tabelas em `database` e `migrate`.
+    - `packages/database/src/operations/`: `trigger.ts`, `results.ts`, `index.ts`, `workflow-lock.ts` (força da trava como parâmetro) e os chamadores (`archive.ts`, `publish.ts`, `seed.ts`), `integration-fixtures.ts` e dois arquivos de teste (`trigger`, 16 testes; `trigger-concurrency`, 4).
+    - README do pacote, nota técnica e índice.
+- **Arquivos relevantes** `packages/workflow-engine/src/input/`, `packages/workflow-engine/src/index.ts`, `packages/database/` (`src/schema/tables.ts`, `migrations/`, `src/*.integration.test.ts`, `src/operations/`, `README.md`), `docs/technical/2.4a-disparo-transacional.md`, `docs/technical/README.md` e este handoff.
+- **Decisões e ADRs** Sem ADR novo e sem dependência nova. Aplicam-se os ADRs 0002, 0005, 0006 e 0008. As decisões estão na [nota técnica](technical/2.4a-disparo-transacional.md).
+- **Desvios da ordem**
+    - A `0003` precisou ser reordenada: o `drizzle-kit` emitiu a única de `execution_steps` depois da FK `jobs_step_fk`, que a referencia. Movi só esse comando, com um comentário SQL; snapshot e journal são os gerados.
+    - O índice da FK dos jobs (`jobs_step_idx`) é comum, não único: a única `jobs_execution_node_key` já impede o segundo job do nó, e duas únicas dariam duas constraints para a mesma violação. O índice parcial chama-se `jobs_active_execution_idx`.
+    - As etapas também gravam `created_at` com `clock_timestamp()`, como a execução, para não ficarem com data anterior a ela. A ordem só pedia a execução e o job.
+    - Exportações além das pedidas: `TriggerWorkflowInput`, `PrepareInputResult` e os tipos de cada recusa do disparo (`WorkflowNotPublished`, `FaultInjectionDisabled`, `InputTooLarge`, `InputInvalid`, `Triggered`, `TriggerWorkflowResult`).
+    - Testes além dos pedidos: `prepareInput` mede a forma compacta e conta o escape de U+0000 como 6 bytes; o disparo grava número e array vazio como JSON; o disparo recusa P10 e P11 juntas; o índice parcial também recusa um segundo job com o primeiro `running`.
+    - O sexto erro proposital foi provado de duas formas (pelo `db`, fora da transação, e numa transação separada depois do commit), porque só a segunda é pega pelo teste de tudo ou nada.
+    - O teste de migração da `0003` sobre a `0002` ficou em `migrate.integration.test.ts`, que já tem os bancos vazios por cenário.
+- **Documento técnico** [2.4a — Disparo transacional](technical/2.4a-disparo-transacional.md), listado em `docs/technical/README.md`.
+- **Worker e revisor** Claude Sonnet 5.5 high pedido (ordem); observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão. Inspetor previsto: GPT-6.2 Sol high, em sessão nova; ainda não executado.
+- **Comandos de validação e resultados reais**
+    - Antes de cada commit, `index`, `identity` e `message` saíram com 0; depois de cada commit, `history` saiu com 0. As mensagens foram escritas sem BOM. A formatação usou `bash scripts/format-check.sh --write -- <arquivos>`, `git add` de novo e `pnpm format:check` com 0.
+    - Clone limpo (diretório temporário do sistema, com `cp .env.example .env`) de **`4a2175e`**, o último commit de código, todos com 0: `pnpm install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (811 aprovados e 2 pulados), `build`, `db:check`, `test:integration` (231 aprovados e 3 pulados, os três de link simbólico, que rodam no CI Linux), o autoteste da higiene e `history`. No projeto Compose `flowops-proof-2-4a`: `up -d --wait`, `db:migrate` duas vezes (4 migrations registradas) e `down -v`, todos com 0, sem contêiner nem volume restante.
+    - Erros propositais, aplicados sem commit sobre `4a2175e` e desfeitos com edição, rodando os 20 testes de `src/operations/trigger*` (saída 1 em cada): versão lida antes da trava ("(c)"); `FOR SHARE` como `SELECT` simples ("(a)" e "(c)"); `FOR SHARE` como `FOR UPDATE` ("dois disparos"); sem o filtro por organização ("ID inexistente e de outra organização"); input antes da flag ("flag desligada e U+0000"); job pelo `db`, fora da transação (13 testes); job numa transação separada ("tudo ou nada" e "(b)"); input sem conversão explícita ("JSON null"); `now()` no lugar de `clock_timestamp()` ("(c)").
+    - Não executados: `gh pr checks` e `pnpm audit`. Nada de push, PR ou merge.
+- **Último commit verde** `4a2175e` é o último commit de código provado. O `worker_done` registra o hash do HEAD com a documentação e os resultados do clone limpo desse HEAD.
+- **Pendências, riscos e limitações**
+    - Inspeção independente e aprovação final do Rodrigo pendentes.
+    - Para a 2.5: concluir o job atual antes de inserir o sucessor, na mesma transação, ou o índice parcial recusa. Ramos paralelos exigiriam remover esse índice.
+    - Para a 2.6a: traduzir as recusas para 404, 409, 413 e 422; registrar só o `safeErrorCode` (o erro do Drizzle traz o input nos parâmetros); validar o formato UUID dos IDs.
+- **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
+- **Estado** em andamento.

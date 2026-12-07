@@ -4,18 +4,19 @@ Schema, migrations e conexão com o PostgreSQL, usando Drizzle. As decisões e a
 
 ## Tabelas
 
-O schema fica num único arquivo, `src/schema/tables.ts`. Seis tabelas, todas com `id` UUIDv7 gerado pelo banco e `created_at`:
+O schema fica num único arquivo, `src/schema/tables.ts`. Sete tabelas, todas com `id` UUIDv7 gerado pelo banco e `created_at`:
 
-| Tabela              | Para quê                                                             |
-| ------------------- | -------------------------------------------------------------------- |
-| `organizations`     | Organização (mínima; usuários e memberships entram na 3.1).          |
-| `workflows`         | Workflow, com o rascunho (`draft_graph` e `draft_layout`) em `text`. |
-| `workflow_versions` | Versão publicada, em `jsonb`, imutável (trigger).                    |
-| `executions`        | Execução de uma versão, com o input em `jsonb`.                      |
-| `execution_steps`   | Uma etapa por nó e execução.                                         |
-| `step_attempts`     | Tentativas de uma etapa (no máximo 4).                               |
+| Tabela              | Para quê                                                               |
+| ------------------- | ---------------------------------------------------------------------- |
+| `organizations`     | Organização (mínima; usuários e memberships entram na 3.1).            |
+| `workflows`         | Workflow, com o rascunho (`draft_graph` e `draft_layout`) em `text`.   |
+| `workflow_versions` | Versão publicada, em `jsonb`, imutável (trigger).                      |
+| `executions`        | Execução de uma versão, com o input em `jsonb`.                        |
+| `execution_steps`   | Uma etapa por nó e execução.                                           |
+| `step_attempts`     | Tentativas de uma etapa (no máximo 4).                                 |
+| `jobs`              | Fila de jobs: um por etapa executada, no máximo um ativo por execução. |
 
-As decisões, as invariantes e as limitações estão na [nota técnica 2.3a](../../docs/technical/2.3a-schema-e-constraints.md). A tabela canária da 1.4 foi removida pela migration `0001`; a `0000` continua no histórico.
+As decisões, as invariantes e as limitações estão na [nota técnica 2.3a](../../docs/technical/2.3a-schema-e-constraints.md); as da tabela `jobs` (migration `0003`), na [nota técnica 2.4a](../../docs/technical/2.4a-disparo-transacional.md). A tabela canária da 1.4 foi removida pela migration `0001`; a `0000` continua no histórico.
 
 ## Banco local
 
@@ -96,7 +97,7 @@ Duas execuções simultâneas entram em fila: a segunda espera a primeira termin
 ## Uso por outros pacotes
 
 - `@flowops/database`: `createDatabase(url)` devolve `db`, `pool` e `close()`. Toda conexão do pool recebe, ao ser aberta, um listener de `error` silencioso: uma queda com a conexão emprestada não derruba o processo, e a consulta rejeita.
-- `@flowops/database/operations`: publicação, arquivamento e seed (abaixo).
+- `@flowops/database/operations`: publicação, arquivamento, disparo e seed (abaixo).
 - `@flowops/database/testing`: `startTestDatabase()` sobe um PostgreSQL descartável, publicado só em `127.0.0.1` e com senha aleatória, aplica as migrations e devolve `db`, `pool`, `connectionString`, `containerId` e `stop()`. Chame-o uma vez por arquivo de teste. Não funciona com Docker remoto.
 
 Os três caminhos apontam para `dist/`: rode `pnpm build` antes de importá-los de outro pacote.
@@ -105,20 +106,24 @@ A versão do PostgreSQL está em `src/testing/postgres-image.ts`. O `docker-comp
 
 ## Operações e seed
 
-O subcaminho `@flowops/database/operations` exporta as operações de banco do workflow. Todas recebem o `db` do `createDatabase`, abrem a própria transação em `READ COMMITTED` explícito e começam pela trava `SELECT ... FOR UPDATE` na linha do workflow, filtrada pela organização (ENG-P15 e P21). As decisões estão na [nota técnica 2.3b](../../docs/technical/2.3b-publicacao-e-arquivamento.md).
+O subcaminho `@flowops/database/operations` exporta as operações de banco do workflow. Todas recebem o `db` do `createDatabase`, abrem a própria transação em `READ COMMITTED` explícito e começam pela trava na linha do workflow, filtrada pela organização (ENG-P15 e P21): `SELECT ... FOR UPDATE` na publicação, no arquivamento e no seed, e `SELECT ... FOR SHARE` no disparo. As decisões estão nas notas técnicas [2.3b](../../docs/technical/2.3b-publicacao-e-arquivamento.md) e [2.4a](../../docs/technical/2.4a-disparo-transacional.md).
 
-| Função            | Entrada, além do `db`                                             | Sucesso                           |
-| ----------------- | ----------------------------------------------------------------- | --------------------------------- |
-| `publishGraph`    | `organizationId`, `workflowId`, `graph` e `faultInjectionEnabled` | `{ ok: true, versionId, number }` |
-| `publishDraft`    | `organizationId`, `workflowId` e `faultInjectionEnabled`          | `{ ok: true, versionId, number }` |
-| `archiveWorkflow` | `organizationId` e `workflowId`                                   | `{ ok: true, archivedAt }`        |
+| Função            | Entrada, além do `db`                                             | Sucesso                                |
+| ----------------- | ----------------------------------------------------------------- | -------------------------------------- |
+| `publishGraph`    | `organizationId`, `workflowId`, `graph` e `faultInjectionEnabled` | `{ ok: true, versionId, number }`      |
+| `publishDraft`    | `organizationId`, `workflowId` e `faultInjectionEnabled`          | `{ ok: true, versionId, number }`      |
+| `archiveWorkflow` | `organizationId` e `workflowId`                                   | `{ ok: true, archivedAt }`             |
+| `triggerWorkflow` | `organizationId`, `workflowId`, `input` e `faultInjectionEnabled` | `{ ok: true, executionId, versionId }` |
 
 - O `graph` do `publishGraph` é o `JsonNode` do leitor do motor. Rode `readJson` antes, em modo `document` e com limite de 38 níveis.
+- O `input` do `triggerWorkflow` também é o `JsonNode` do leitor, rodado antes em modo `document` e com limite de 32 níveis (ENG-P14).
 - `faultInjectionEnabled` não tem padrão: quem chama lê o ambiente (ENG-F01).
-- Uma recusa esperada volta como valor (`ok: false`), com `code` igual a `workflow_not_found`, `workflow_archived`, `graph_unreadable` (só no `publishDraft`, com o `error` do leitor) ou `graph_invalid` (com os `errors` da validação). Nenhuma recusa grava algo.
+- Na publicação e no arquivamento, uma recusa esperada volta como valor (`ok: false`), com `code` igual a `workflow_not_found`, `workflow_archived`, `graph_unreadable` (só no `publishDraft`, com o `error` do leitor) ou `graph_invalid` (com os `errors` da validação). Nenhuma recusa grava algo.
 - Falha do banco é exceção. O erro do Drizzle traz a consulta e os parâmetros, inclusive o grafo: registre só o `safeErrorCode(error)`.
 - Cada operação pega a própria conexão do pool e a devolve sempre; depois de uma exceção, a conexão é descartada. O primeiro erro é o que chega a quem chamou, e um `COMMIT` que o banco transforma em `ROLLBACK` vira exceção, nunca sucesso.
 - Arquivar de novo é sucesso e devolve a data original. Não há operação para desarquivar.
+- O `triggerWorkflow` grava, numa transação só, a execução `queued` da versão publicada mais recente, uma etapa `queued` por nó e o job do gatilho (ENG-J02). As recusas seguem a ordem da ENG-P12: `workflow_not_found`, `workflow_archived`, `workflow_not_published`, `fault_injection_disabled` (com os `nodeIds`, na ordem do grafo), `input_too_large` e `input_invalid` (com os `errors`). O input é gravado sempre como valor JSON, inclusive o `null`.
+- A tabela `jobs` aceita no máximo um job `queued` ou `running` por execução: quem cria o sucessor (2.5) conclui o job atual antes, na mesma transação.
 
 `seedLocalData(db)` cria uma organização e um workflow fictícios, com os IDs fixos `SEED_ORGANIZATION_ID` e `SEED_WORKFLOW_ID`, e publica o G1 como versão 1. Rodar de novo, inclusive ao mesmo tempo, não duplica nada e não desfaz uma edição local do rascunho. Se a publicação for recusada (workflow do seed arquivado e sem versão), lança `ProjectError` e não grava nada. O comando que chama o seed é da 2.6b.
 
