@@ -1,0 +1,100 @@
+// Fencing do lease (ENG-J06) e heartbeat (ENG-J05).
+import {
+	inReadCommitted,
+	type Database,
+	type Transaction,
+} from "../operations/workflow-lock.js";
+import type {
+	Lease,
+	LeasedJob,
+	LeaseLost,
+	RenewLeaseResult,
+} from "./results.js";
+import { LEASE_INTERVAL, query, readClock, single } from "./sql.js";
+
+const LEASE_LOST: LeaseLost = { ok: false, code: "lease_lost" };
+
+// Único caminho para gravar em nome de um worker: heartbeat, conclusão, retentativa
+// e falha passam por aqui (ENG-J06). Numa transação só:
+//
+// 1. Trava a linha do job com `SELECT ... FOR UPDATE`, sem SKIP LOCKED. Ao contrário
+//    da captura, que pode pegar qualquer job e por isso pula os travados, o fencing é
+//    sobre um job certo: se outra transação o segura, é preciso esperar por ela e
+//    decidir com o resultado dela. Pular seria responder sem saber.
+// 2. Lê o relógio num comando seguinte. Se a trava esperou, o relógio já inclui a
+//    espera, e um lease que venceu nela é visto como vencido.
+// 3. Confere, no SQL, as três condições: `running`, o mesmo `lease_token` e
+//    `locked_until` estritamente maior que o relógio. O prazo sozinho não basta: depois
+//    que o lease de A vence, B recaptura o job e ganha um prazo novo e válido. É o
+//    token que diz que o lease é de B, e não de A.
+// 4. Chama `run` na mesma transação, com o job e o relógio lido.
+//
+// O lease pode vencer enquanto `run` executa, e a gravação continua valendo: a
+// conferência foi feita com o lease válido, e a linha segue travada até o fim da
+// transação. Nesse meio-tempo, a captura pula a linha travada e não entrega o job a
+// outro worker; depois do commit, quem recapturar encontra o que foi gravado.
+//
+// Uma exceção em `run` desfaz tudo e chega a quem chamou.
+export async function withLease<T>(
+	db: Database,
+	lease: Lease,
+	run: (tx: Transaction, job: LeasedJob, ts: string) => Promise<T>,
+): Promise<{ ok: true; value: T } | LeaseLost> {
+	return inReadCommitted(db, async (tx) => {
+		const locked = await query(
+			tx,
+			"select id from jobs where id = $1 for update",
+			[lease.jobId],
+		);
+		if (locked.rowCount === 0) return LEASE_LOST;
+
+		const ts = await readClock(tx);
+
+		const { rows } = await query<{
+			organization_id: string;
+			execution_id: string;
+			node_id: string;
+			attempt_count: number;
+		}>(
+			tx,
+			`select organization_id, execution_id, node_id, attempt_count
+			from jobs
+			where id = $1
+				and status = 'running'
+				and lease_token = $2
+				and locked_until > $3::timestamptz`,
+			[lease.jobId, lease.leaseToken, ts],
+		);
+		const row = rows[0];
+		if (!row) return LEASE_LOST;
+
+		const job: LeasedJob = {
+			organizationId: row.organization_id,
+			jobId: lease.jobId,
+			executionId: row.execution_id,
+			nodeId: row.node_id,
+			attempt: row.attempt_count,
+		};
+		return { ok: true, value: await run(tx, job, ts) };
+	});
+}
+
+// Heartbeat (ENG-J05): sob o fencing, empurra o prazo para o relógio lido + 30 s. Nada
+// mais muda: nem o contador, nem o token, nem a tentativa, a etapa ou a execução.
+export async function renewLease(
+	db: Database,
+	lease: Lease,
+): Promise<RenewLeaseResult> {
+	const result = await withLease(db, lease, async (tx, job, ts) => {
+		const renewed = await query<{ locked_until: string }>(
+			tx,
+			`update jobs
+			set locked_until = $2::timestamptz + ${LEASE_INTERVAL}
+			where id = $1 and status = 'running'
+			returning locked_until::text`,
+			[job.jobId, ts],
+		);
+		return single(renewed, "renovação do lease").locked_until;
+	});
+	return result.ok ? { ok: true, lockedUntil: result.value } : result;
+}
