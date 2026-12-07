@@ -106,11 +106,13 @@ describe("job capture", () => {
 				same_token: boolean;
 				same_deadline: boolean;
 				thirty_seconds: boolean;
+				created_at_is_ts: boolean;
 			}>(
 				`select j.attempt_count, j.status,
 					j.lease_token = $2::uuid as same_token,
 					j.locked_until = $3::timestamptz as same_deadline,
-					j.locked_until = a.started_at + interval '30 seconds' as thirty_seconds
+					j.locked_until = a.started_at + interval '30 seconds' as thirty_seconds,
+					a.created_at = a.started_at as created_at_is_ts
 				from jobs j
 				join execution_steps s on s.execution_id = j.execution_id and s.node_id = j.node_id
 				join step_attempts a on a.step_id = s.id
@@ -124,6 +126,7 @@ describe("job capture", () => {
 					same_token: true,
 					same_deadline: true,
 					thirty_seconds: true,
+					created_at_is_ts: true,
 				},
 			]);
 		});
@@ -328,6 +331,14 @@ describe("job capture", () => {
 				}),
 			]);
 			expect(attempts[0]?.finished_at).toBe(attempts[1]?.started_at);
+			// A tentativa nova é criada no mesmo instante em que começa.
+			const created = await pool.query<{ created_at_is_ts: boolean }>(
+				`select a.created_at = a.started_at as created_at_is_ts
+				from step_attempts a join execution_steps s on s.id = a.step_id
+				where s.execution_id = $1 and a.number = 2`,
+				[executionId],
+			);
+			expect(created.rows).toEqual([{ created_at_is_ts: true }]);
 			expect(await jobsOf(pool, executionId)).toEqual([
 				expect.objectContaining({
 					status: "running",

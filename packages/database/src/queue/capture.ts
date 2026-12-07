@@ -122,11 +122,13 @@ export async function captureJob(db: Database): Promise<CaptureJobResult> {
 			"estado da etapa",
 		);
 
-		// 4d. A tentativa nova, com o número do contador.
+		// 4d. A tentativa nova, com o número do contador. O `created_at` também é o `ts`:
+		// o padrão da coluna é o now() do início da transação, anterior à captura e,
+		// numa recaptura, ao fim da tentativa abandonada.
 		const attempt = await query(
 			tx,
-			`insert into step_attempts (organization_id, step_id, number, status, started_at)
-			values ($1, $2, $3, 'running', $4::timestamptz)`,
+			`insert into step_attempts (organization_id, step_id, number, status, started_at, created_at)
+			values ($1, $2, $3, 'running', $4::timestamptz, $4::timestamptz)`,
 			[job.organizationId, step.id, leased.attempt_count, ts],
 		);
 		expectRows(attempt.rowCount, 1, "criação da tentativa");
