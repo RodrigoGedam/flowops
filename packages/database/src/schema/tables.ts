@@ -328,6 +328,14 @@ export const jobs = pgTable(
 		uniqueIndex("jobs_active_execution_idx")
 			.on(table.executionId)
 			.where(sql`${table.status} in ('queued', 'running')`),
+		// Índice da captura (2.4b). A consulta ordena por `(run_at, id)` e filtra por
+		// estado e relógio. O índice dá essa ordem pronta, sem `Sort`, e só guarda os
+		// jobs ativos: os terminados, que são a maioria com o tempo, ficam de fora.
+		// O `clock_timestamp()` é volátil e não pode entrar no predicado de um índice;
+		// ele fica como filtro na consulta.
+		index("jobs_capture_idx")
+			.on(table.runAt, table.id)
+			.where(sql`${table.status} in ('queued', 'running')`),
 		check(
 			"jobs_status_check",
 			sql`${table.status} in ('queued', 'running', 'succeeded', 'failed')`,

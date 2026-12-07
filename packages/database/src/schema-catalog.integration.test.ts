@@ -966,6 +966,35 @@ describe("database catalog", () => {
 				expected: "índice jobs_active_execution_idx: esperado",
 			},
 			{
+				label: "a capture index predicate that also covers finished jobs",
+				mutation: `drop index jobs_capture_idx;
+					create index jobs_capture_idx on jobs (run_at, id)
+					where status in ('queued', 'running', 'succeeded', 'failed')`,
+				table: schema.jobs,
+				expected: "índice jobs_capture_idx: esperado",
+			},
+			{
+				label: "a capture index that lost its predicate",
+				mutation: `drop index jobs_capture_idx;
+					create index jobs_capture_idx on jobs (run_at, id)`,
+				table: schema.jobs,
+				expected: "índice jobs_capture_idx: esperado",
+			},
+			{
+				label: "a capture index with the columns in another order",
+				mutation: `drop index jobs_capture_idx;
+					create index jobs_capture_idx on jobs (id, run_at)
+					where status in ('queued', 'running')`,
+				table: schema.jobs,
+				expected: "índice jobs_capture_idx: esperado",
+			},
+			{
+				label: "a removed capture index",
+				mutation: "drop index jobs_capture_idx",
+				table: schema.jobs,
+				expected: "índice jobs_capture_idx: ausente",
+			},
+			{
 				label: "the job foreign key without ON DELETE CASCADE",
 				mutation: `alter table jobs drop constraint jobs_step_fk,
 					add constraint jobs_step_fk foreign key (organization_id, execution_id, node_id)

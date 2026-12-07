@@ -1,0 +1,883 @@
+{
+  "id": "9ff1bc44-65a5-45c0-9211-0fc4846f14b2",
+  "prevId": "ea0dcf13-9e2a-4fcc-84d6-6991a8c0069f",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.execution_steps": {
+      "name": "execution_steps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "execution_id": {
+          "name": "execution_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "node_id": {
+          "name": "node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "skip_reason": {
+          "name": "skip_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "output": {
+          "name": "output",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "execution_steps_execution_fk": {
+          "name": "execution_steps_execution_fk",
+          "tableFrom": "execution_steps",
+          "tableTo": "executions",
+          "columnsFrom": [
+            "organization_id",
+            "execution_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "execution_steps_execution_node_key": {
+          "name": "execution_steps_execution_node_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "execution_id",
+            "node_id"
+          ]
+        },
+        "execution_steps_organization_id_key": {
+          "name": "execution_steps_organization_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        },
+        "execution_steps_org_execution_node_key": {
+          "name": "execution_steps_org_execution_node_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "execution_id",
+            "node_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "execution_steps_node_id_check": {
+          "name": "execution_steps_node_id_check",
+          "value": "\"execution_steps\".\"node_id\" ~ '^[A-Za-z0-9_-]{1,64}$'"
+        },
+        "execution_steps_status_check": {
+          "name": "execution_steps_status_check",
+          "value": "\"execution_steps\".\"status\" in ('queued', 'running', 'succeeded', 'failed', 'skipped')"
+        },
+        "execution_steps_skip_reason_check": {
+          "name": "execution_steps_skip_reason_check",
+          "value": "\"execution_steps\".\"skip_reason\" in ('branch_not_taken', 'upstream_failed')"
+        },
+        "execution_steps_skip_reason_state_check": {
+          "name": "execution_steps_skip_reason_state_check",
+          "value": "(\"execution_steps\".\"skip_reason\" is not null) = (\"execution_steps\".\"status\" = 'skipped')"
+        },
+        "execution_steps_output_state_check": {
+          "name": "execution_steps_output_state_check",
+          "value": "(\"execution_steps\".\"output\" is not null) = (\"execution_steps\".\"status\" = 'succeeded')"
+        },
+        "execution_steps_error_code_check": {
+          "name": "execution_steps_error_code_check",
+          "value": "\"execution_steps\".\"error_code\" ~ '^[a-z][a-z_]{0,63}$'"
+        },
+        "execution_steps_error_code_state_check": {
+          "name": "execution_steps_error_code_state_check",
+          "value": "(\"execution_steps\".\"error_code\" is not null) = (\"execution_steps\".\"status\" = 'failed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.executions": {
+      "name": "executions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workflow_id": {
+          "name": "workflow_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trigger_kind": {
+          "name": "trigger_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reprocessed_from": {
+          "name": "reprocessed_from",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "input": {
+          "name": "input",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "executions_version_idx": {
+          "name": "executions_version_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "workflow_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "executions_reprocessed_from_idx": {
+          "name": "executions_reprocessed_from_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reprocessed_from",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "executions_workflow_fk": {
+          "name": "executions_workflow_fk",
+          "tableFrom": "executions",
+          "tableTo": "workflows",
+          "columnsFrom": [
+            "organization_id",
+            "workflow_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "executions_version_fk": {
+          "name": "executions_version_fk",
+          "tableFrom": "executions",
+          "tableTo": "workflow_versions",
+          "columnsFrom": [
+            "organization_id",
+            "workflow_id",
+            "version_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "workflow_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "executions_organization_id_key": {
+          "name": "executions_organization_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "executions_status_check": {
+          "name": "executions_status_check",
+          "value": "\"executions\".\"status\" in ('queued', 'running', 'succeeded', 'failed')"
+        },
+        "executions_trigger_kind_check": {
+          "name": "executions_trigger_kind_check",
+          "value": "\"executions\".\"trigger_kind\" in ('manual', 'reprocess')"
+        },
+        "executions_finished_at_check": {
+          "name": "executions_finished_at_check",
+          "value": "(\"executions\".\"finished_at\" is not null) = (\"executions\".\"status\" in ('succeeded', 'failed'))"
+        },
+        "executions_reprocessed_from_kind_check": {
+          "name": "executions_reprocessed_from_kind_check",
+          "value": "\"executions\".\"trigger_kind\" = 'reprocess' or \"executions\".\"reprocessed_from\" is null"
+        },
+        "executions_reprocessed_from_self_check": {
+          "name": "executions_reprocessed_from_self_check",
+          "value": "\"executions\".\"reprocessed_from\" <> \"executions\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.jobs": {
+      "name": "jobs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "execution_id": {
+          "name": "execution_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "node_id": {
+          "name": "node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_at": {
+          "name": "run_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "lease_token": {
+          "name": "lease_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "locked_until": {
+          "name": "locked_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "jobs_step_idx": {
+          "name": "jobs_step_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "execution_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "node_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "jobs_active_execution_idx": {
+          "name": "jobs_active_execution_idx",
+          "columns": [
+            {
+              "expression": "execution_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"jobs\".\"status\" in ('queued', 'running')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "jobs_capture_idx": {
+          "name": "jobs_capture_idx",
+          "columns": [
+            {
+              "expression": "run_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"jobs\".\"status\" in ('queued', 'running')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "jobs_step_fk": {
+          "name": "jobs_step_fk",
+          "tableFrom": "jobs",
+          "tableTo": "execution_steps",
+          "columnsFrom": [
+            "organization_id",
+            "execution_id",
+            "node_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "execution_id",
+            "node_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "jobs_execution_node_key": {
+          "name": "jobs_execution_node_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "execution_id",
+            "node_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "jobs_status_check": {
+          "name": "jobs_status_check",
+          "value": "\"jobs\".\"status\" in ('queued', 'running', 'succeeded', 'failed')"
+        },
+        "jobs_attempt_count_check": {
+          "name": "jobs_attempt_count_check",
+          "value": "\"jobs\".\"attempt_count\" between 0 and 4"
+        },
+        "jobs_running_attempt_check": {
+          "name": "jobs_running_attempt_check",
+          "value": "\"jobs\".\"status\" <> 'running' or \"jobs\".\"attempt_count\" >= 1"
+        },
+        "jobs_lease_token_state_check": {
+          "name": "jobs_lease_token_state_check",
+          "value": "(\"jobs\".\"lease_token\" is not null) = (\"jobs\".\"status\" = 'running')"
+        },
+        "jobs_locked_until_state_check": {
+          "name": "jobs_locked_until_state_check",
+          "value": "(\"jobs\".\"locked_until\" is not null) = (\"jobs\".\"status\" = 'running')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.organizations": {
+      "name": "organizations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.step_attempts": {
+      "name": "step_attempts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step_id": {
+          "name": "step_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "step_attempts_step_idx": {
+          "name": "step_attempts_step_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "step_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "step_attempts_step_fk": {
+          "name": "step_attempts_step_fk",
+          "tableFrom": "step_attempts",
+          "tableTo": "execution_steps",
+          "columnsFrom": [
+            "organization_id",
+            "step_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "step_attempts_step_number_key": {
+          "name": "step_attempts_step_number_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "step_id",
+            "number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "step_attempts_number_check": {
+          "name": "step_attempts_number_check",
+          "value": "\"step_attempts\".\"number\" between 1 and 4"
+        },
+        "step_attempts_status_check": {
+          "name": "step_attempts_status_check",
+          "value": "\"step_attempts\".\"status\" in ('running', 'succeeded', 'failed', 'abandoned')"
+        },
+        "step_attempts_finished_at_check": {
+          "name": "step_attempts_finished_at_check",
+          "value": "(\"step_attempts\".\"finished_at\" is null) = (\"step_attempts\".\"status\" = 'running')"
+        },
+        "step_attempts_error_code_check": {
+          "name": "step_attempts_error_code_check",
+          "value": "\"step_attempts\".\"error_code\" ~ '^[a-z][a-z_]{0,63}$'"
+        },
+        "step_attempts_error_code_state_check": {
+          "name": "step_attempts_error_code_state_check",
+          "value": "(\"step_attempts\".\"error_code\" is not null) = (\"step_attempts\".\"status\" in ('failed', 'abandoned'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workflow_versions": {
+      "name": "workflow_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workflow_id": {
+          "name": "workflow_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "graph": {
+          "name": "graph",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "workflow_versions_workflow_fk": {
+          "name": "workflow_versions_workflow_fk",
+          "tableFrom": "workflow_versions",
+          "tableTo": "workflows",
+          "columnsFrom": [
+            "organization_id",
+            "workflow_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "workflow_versions_workflow_number_key": {
+          "name": "workflow_versions_workflow_number_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workflow_id",
+            "number"
+          ]
+        },
+        "workflow_versions_org_workflow_id_key": {
+          "name": "workflow_versions_org_workflow_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "workflow_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "workflow_versions_number_check": {
+          "name": "workflow_versions_number_check",
+          "value": "\"workflow_versions\".\"number\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workflows": {
+      "name": "workflows",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "draft_graph": {
+          "name": "draft_graph",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "draft_layout": {
+          "name": "draft_layout",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "workflows_organization_fk": {
+          "name": "workflows_organization_fk",
+          "tableFrom": "workflows",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "workflows_organization_id_key": {
+          "name": "workflows_organization_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

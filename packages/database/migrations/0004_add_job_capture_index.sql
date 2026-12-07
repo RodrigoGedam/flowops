@@ -1,0 +1,1 @@
+CREATE INDEX "jobs_capture_idx" ON "jobs" USING btree ("run_at","id") WHERE "jobs"."status" in ('queued', 'running');
