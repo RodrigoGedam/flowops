@@ -33,7 +33,8 @@ export interface StepHandle {
 	result: Promise<StepRunResult>;
 	// Resolve quando a thread terminou (evento `exit`) ou nem chegou a existir.
 	ended: Promise<void>;
-	// Encerra a thread. Sem resultado ainda, ele passa a ser `canceled`.
+	// Sem resultado ainda, ele passa a ser `canceled`, e a thread é encerrada. Depois
+	// de um desfecho, não faz nada: a thread já foi encerrada por ele.
 	cancel(): void;
 }
 
@@ -177,12 +178,8 @@ export function startStep(
 	// que ele existe, para gravar dentro do lease. A thread pode demorar a terminar
 	// depois disso (terminate() é assíncrono). Quem precisa saber que não restou
 	// thread viva, como o encerramento do processo, espera o ended.
-	return {
-		result,
-		ended,
-		cancel() {
-			settle({ status: "canceled" });
-			stopThread();
-		},
-	};
+	//
+	// cancel() só chama o settle(): todo desfecho já pede o encerramento da thread.
+	// Depois de um desfecho, a thread já foi encerrada, e cancel() não faz nada.
+	return { result, ended, cancel: () => settle({ status: "canceled" }) };
 }

@@ -94,3 +94,31 @@ describe("order of thread events", () => {
 		await handle.ended;
 	});
 });
+
+describe("cancel()", () => {
+	it("asks for terminate() once after an outcome and several cancel() calls", async () => {
+		const { handle, worker } = startFake();
+
+		worker.emit("message", SUCCESS);
+		handle.cancel();
+		handle.cancel();
+		handle.cancel();
+		worker.emit("exit", 1);
+
+		expect(await handle.result).toEqual(SUCCESS);
+		await handle.ended;
+		expect(worker.terminateCalls).toBe(1);
+	});
+
+	it("asks for terminate() once when canceled several times", async () => {
+		const { handle, worker } = startFake();
+
+		handle.cancel();
+		handle.cancel();
+		worker.emit("exit", 1);
+
+		expect(await handle.result).toEqual({ status: "canceled" });
+		await handle.ended;
+		expect(worker.terminateCalls).toBe(1);
+	});
+});
