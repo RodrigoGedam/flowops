@@ -277,9 +277,11 @@ describe("job capture", () => {
 				const first = await triggeredExecution(db, pool);
 				const second = await triggeredExecution(db, pool);
 				const blocker = await lockJobRow(pool, first.jobId);
+				let capture: Promise<unknown> | undefined;
 				try {
+					capture = captureJob(db);
 					const result = await withinDeadline(
-						captureJob(db),
+						capture,
 						NO_WAIT_MS,
 						"the capture",
 					);
@@ -288,7 +290,13 @@ describe("job capture", () => {
 						job: { jobId: second.jobId },
 					});
 				} finally {
-					await rollbackAndRelease(blocker);
+					// Se o prazo venceu, a captura ainda espera a trava: ela termina antes
+					// do próximo teste, que começa apagando as execuções.
+					try {
+						await rollbackAndRelease(blocker);
+					} finally {
+						await capture?.catch(() => undefined);
+					}
 				}
 			},
 			TEST_TIMEOUT_MS,

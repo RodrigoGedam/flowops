@@ -260,28 +260,37 @@ describe("lease fencing", () => {
 					[jobId],
 				);
 
-				const result = await withLease(
-					database.db,
-					lease,
-					async (tx, job, ts) => {
-						await untilLeaseExpires(pool, job.jobId);
-						// O job está vencido para o banco, mas a linha segue travada: a
-						// captura a pula, e não espera.
-						expect(
-							await withinDeadline(
-								captureJob(database.db),
-								NO_WAIT_MS,
-								"the concurrent capture",
-							),
-						).toEqual({ kind: "empty" });
-						await tx.$client.query(
-							`update jobs set locked_until = $2::timestamptz + interval '30 seconds'
-							where id = $1`,
-							[job.jobId, ts],
-						);
-						return ts;
-					},
-				);
+				let capture: Promise<unknown> | undefined;
+				let result;
+				try {
+					result = await withLease(
+						database.db,
+						lease,
+						async (tx, job, ts) => {
+							await untilLeaseExpires(pool, job.jobId);
+							// O job está vencido para o banco, mas a linha segue travada: a
+							// captura a pula, e não espera.
+							capture = captureJob(database.db);
+							expect(
+								await withinDeadline(
+									capture,
+									NO_WAIT_MS,
+									"the concurrent capture",
+								),
+							).toEqual({ kind: "empty" });
+							await tx.$client.query(
+								`update jobs set locked_until = $2::timestamptz + interval '30 seconds'
+								where id = $1`,
+								[job.jobId, ts],
+							);
+							return ts;
+						},
+					);
+				} finally {
+					// Se o prazo venceu, a captura ainda espera a trava, que o fim do
+					// withLease soltou: ela termina antes do próximo teste.
+					await capture?.catch(() => undefined);
+				}
 
 				expect(result).toEqual({
 					ok: true,
