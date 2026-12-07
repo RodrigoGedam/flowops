@@ -1352,6 +1352,6 @@
     - FLOW-24A-02, `trigger.integration.test.ts:191`: as versões são criadas em ordem de número e de data. Falta um caso com `created_at` em ordem inversa, em que a execução fixa a versão de maior `number`.
     - FLOW-24A-03, nota técnica (linha 122) e comentário em `trigger.ts:79`: o planejador só confere a topologia, não o `schemaVersion`. O texto deve dizer isso e que o disparo depende da validação feita na publicação.
     - FLOW-24A-04, `packages/database/README.md:109`: o seed faz dois `INSERT` antes da trava do workflow. A frase "todas começam pela trava" só vale para publicação, arquivamento e disparo.
-- **Decisão pendente do Rodrigo** Corrigir os quatro achados numa rodada curta antes do PR (recomendação do tech lead) ou registrá-los no backlog e seguir para o PR.
-- **Próxima ação** Obter essa decisão. Se houver correção: um commit do worker, provas em clone limpo e reinspeção só da correção. O push, o PR e a integração ainda não foram autorizados.
+- **Decisão do Rodrigo** Em 06/12/2026, aprovou corrigir os quatro achados numa rodada curta, antes do PR.
+- **Próxima ação** Na próxima sessão, despachar a correção: um commit do worker, provas em clone limpo e reinspeção só da correção. O push, o PR e a integração ainda não foram autorizados.
 - **Estado** em andamento.
