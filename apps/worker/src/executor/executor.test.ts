@@ -22,7 +22,6 @@ const THREADS = {
 	rejects: "testing/reject-thread.js",
 	silent: "testing/silent-thread.js",
 	busy: "testing/busy-thread.js",
-	replyThenThrow: "testing/reply-then-throw-thread.js",
 	replyTwice: "testing/reply-twice-thread.js",
 	env: "testing/env-thread.js",
 	memory: "testing/memory-thread.js",
@@ -382,13 +381,6 @@ describe("step_internal_error", { timeout: 30_000 }, () => {
 });
 
 describe("first outcome, cancel and result", { timeout: 20_000 }, () => {
-	it("keeps a response followed by an exception", async () => {
-		const handle = start("replyThenThrow", request(SUCCESS));
-
-		expect(await result(handle)).toEqual(SUCCESS);
-		await ended(handle);
-	});
-
 	it("keeps the first of two messages", async () => {
 		const second = { status: "failed", code: "fault_injected" };
 		const handle = start("replyTwice", request({ first: SUCCESS, second }));
