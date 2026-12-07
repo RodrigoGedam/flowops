@@ -95,6 +95,14 @@ async function isSettled(promise: Promise<unknown>): Promise<boolean> {
 	return settled;
 }
 
+// Espera, com prazo, o aviso que a thread dá pela memória compartilhada.
+async function waitForSignal(flag: Int32Array): Promise<void> {
+	const waiting = Atomics.waitAsync(flag, 0, 0, WAIT_MS);
+	if (waiting.async) await waiting.value;
+	if (Atomics.load(flag, 0) !== 1)
+		throw new Error(`timed out after ${WAIT_MS} ms: thread signal`);
+}
+
 interface FakeTimer {
 	callback: () => void;
 	delayMs: number;
@@ -390,9 +398,10 @@ describe("first outcome, cancel and result", { timeout: 20_000 }, () => {
 	});
 
 	it("cancels a thread in a synchronous loop", async () => {
-		const handle = start("busy", request({ busyMs: LONG_BUSY_MS }));
-		// Espera a thread existir de fato antes de cancelar.
-		await new Promise((resolve) => setTimeout(resolve, 200));
+		const ready = new Int32Array(new SharedArrayBuffer(4));
+		const handle = start("busy", request({ busyMs: LONG_BUSY_MS, ready }));
+		// Só cancela depois do aviso da thread de que já está no laço.
+		await waitForSignal(ready);
 		handle.cancel();
 
 		expect(await result(handle)).toEqual(CANCELED);

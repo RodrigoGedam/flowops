@@ -59,7 +59,8 @@ describe("startStep from dist", () => {
 					20_000,
 					"result",
 				);
-				const elapsed = performance.now() - startedAt;
+				const resultAt = performance.now();
+				const elapsed = resultAt - startedAt;
 				await withDeadline(
 					handle.ended,
 					5_000,
@@ -75,9 +76,14 @@ describe("startStep from dist", () => {
 				expect(elapsed).toBeGreaterThanOrEqual(10_000);
 				expect(elapsed).toBeLessThan(15_000);
 				expect(endedAfter).toBeLessThan(20_000);
-				// O temporizador do loop principal disparou durante toda a espera.
-				expect(ticks.length).toBeGreaterThanOrEqual(50);
-				const gaps = ticks.slice(1).map((tick, i) => tick - ticks[i]!);
+				// O temporizador do loop principal disparou durante toda a espera: do
+				// início ao primeiro tique, entre os tiques e do último tique ao resultado.
+				const before = ticks.filter((tick) => tick <= resultAt);
+				expect(before.length).toBeGreaterThanOrEqual(50);
+				const points = [startedAt, ...before, resultAt];
+				const gaps = points
+					.slice(1)
+					.map((point, i) => point - points[i]!);
 				expect(Math.max(...gaps)).toBeLessThan(1_000);
 			} finally {
 				clearInterval(interval);

@@ -10,6 +10,8 @@ import { distUrl, requireDist, withDeadline } from "./testing/support.js";
 
 const THREAD_FILE = "step-thread.js";
 const WAIT_MS = 10_000;
+// A espera da saída e a do terminate() somam 15 s, abaixo do timeout de 20 s do teste.
+const TERMINATE_MS = 5_000;
 
 beforeAll(() => requireDist(THREAD_FILE));
 
@@ -35,7 +37,11 @@ async function runThread(request: ExecuteStepContext): Promise<ThreadRun> {
 		const exitCode = await withDeadline(exited, WAIT_MS, "thread exit");
 		return { messages, exitCode };
 	} finally {
-		await worker.terminate();
+		await withDeadline(
+			worker.terminate(),
+			TERMINATE_MS,
+			"thread terminate",
+		);
 	}
 }
 
