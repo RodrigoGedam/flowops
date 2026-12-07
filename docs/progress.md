@@ -1502,3 +1502,23 @@
     - Para a 2.5b e a 2.5c: gravar o `result` dentro do `withLease`; nunca gravar `canceled`; esperar o `ended` no encerramento do processo; ler a flag e decidir `faultInjectionEnabled` antes do `startStep`.
 - **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
 - **Estado** em andamento.
+
+### 2.5a — Rodada 1 de correção
+
+- **Data** 07/12/2026.
+- **Inspeção** GPT-6.2 Sol high em `95220a0`: REVISE, com os achados FLOW-25A-01 a FLOW-25A-06. As provas do tech lead em `95220a0` passaram todas (`test` com 851 e `test:integration` com 274 aprovados, mais três repetições dos testes do executor). O Rodrigo aprovou a rodada 1 de 2.
+- **Branch e commits** `etapa/2.5a-executor-em-worker-thread`, sobre `95220a0`: `d9dfd65` (FLOW-25A-01), `2f41ebc` (FLOW-25A-02), `8a20c92` (FLOW-25A-03), `d636ce9` (FLOW-25A-05 e 06), seguidos por este commit de documentação.
+- **Disposição dos achados**
+    - FLOW-25A-01, corrigido: a thread é criada com `stdout: true` e `stderr: true`, e o executor drena os dois streams sem encaminhá-los. Teste: um processo filho (`testing/print-runner.ts`) roda o `startStep` do `dist/` com uma thread que escreve marcadores fictícios nos dois streams e depois falha; o resultado é `step_internal_error`, e nenhum marcador aparece na saída do processo.
+    - FLOW-25A-02, corrigido: `executor.events.test.ts` faz o mock de `node:worker_threads` e emite os eventos na ordem escolhida, do lado do pai. `message`, `error` e `exit` → vale a resposta, com ouvinte de `error`; `error` antes da `message` → `step_internal_error`. A thread `reply-then-throw-thread.ts` e o teste que dependia da ordem de entrega foram removidos. Produção sem gancho novo.
+    - FLOW-25A-03, corrigido: `cancel()` só chama o `settle()`. Teste, com a `Worker` falsa: um desfecho seguido de três `cancel()`, e dois `cancel()` sozinhos, pedem `terminate()` uma única vez.
+    - FLOW-25A-04, recusado sem mudar código, com o motivo na nota técnica: só os testes injetam o relógio, e o relógio real não lança exceção.
+    - FLOW-25A-05, corrigido: o teste de 10 s reais mede também do início ao primeiro tique e do último tique ao resultado; o teste de `cancel()` durante o laço espera, com prazo, o aviso que a thread dá por um `SharedArrayBuffer` imediatamente antes do laço.
+    - FLOW-25A-06, corrigido: a limpeza do `step-thread.test.ts` dá 5 s ao `terminate()`; com os 10 s da espera da saída, o total fica abaixo do timeout de 20 s.
+- **Erros propositais** Aplicados sem commit sobre `d636ce9`, com `pnpm build` antes de cada rodada, rodando os 44 testes de `apps/worker/src/executor`, e desfeitos com edição (conferidos com `sha1sum` e `git status` limpo; depois, `pnpm build` e os 44 testes passaram), todos com saída 1: sem `stdout: true` e `stderr: true` (só o teste da saída do processo, com os marcadores na saída); ouvinte de `error` removido depois do primeiro desfecho (só `message`, `error` e `exit`); `stopThread()` de volta no `cancel()` (os dois testes de `cancel()` com a `Worker` falsa, com 3 e 4 pedidos de `terminate()`).
+- **Comandos e resultados reais** Antes de cada commit, `typecheck` e `test` completos, `index`, `identity` e `message` com 0; depois, `history` com 0; mensagens sem BOM; formatação com `format-check.sh --write`, `git add` de novo e `format:check` com 0. Os 44 testes de `apps/worker/src/executor` passaram mais três vezes seguidas em `d636ce9`. Clone limpo de **`d636ce9`**, o último commit de código, todos com 0: install, `index`, `format:check`, `lint`, `typecheck`, `test` (855 aprovados e 2 pulados, 36 arquivos), `build`, `db:check`, `test:integration` (274 aprovados e 3 pulados), autoteste da higiene e `history`, sem contêiner nem volume restante; o clone foi removido. As provas do clone limpo do HEAD final vão no `worker_done`.
+- **Desvios** Quatro commits de código e um de documentação: FLOW-25A-05 e 06 ficaram juntos, porque só mudam testes. Os testes da `Worker` falsa ficam num arquivo próprio, `executor.events.test.ts`, e o do FLOW-25A-01 fica no `executor.dist.test.ts`, com o apoio `testing/print-thread.ts` e `testing/print-runner.ts`. Nenhum arquivo fora dos da ordem.
+- **Worker** Claude Sonnet 5.5 high pedido; observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão.
+- **Último commit verde** `d636ce9`, o último commit de código provado.
+- **Próxima ação** O tech lead reproduz as provas num clone descartável, encaminha a correção à reinspeção e apresenta o resultado ao Rodrigo. Push, PR e integração continuam sem autorização.
+- **Estado** em andamento.

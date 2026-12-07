@@ -31,6 +31,6 @@ Os logs usam o mesmo logger da API (`@flowops/observability`), com `service: "wo
 
 - `result`: o primeiro desfecho, que nunca rejeita: o resultado do motor, `step_timeout`, `step_internal_error` ou `canceled` (só depois de `cancel()`).
 - `ended`: resolve quando a thread terminou.
-- `cancel()`: encerra a thread.
+- `cancel()`: sem resultado ainda, ele passa a ser `canceled`, e a thread é encerrada; depois de um desfecho, não faz nada.
 
-A thread recebe o ambiente vazio, nenhuma opção de linha de comando e um limite de 128 MB de memória. Os testes rodam as threads do `dist/`: rode `pnpm build` antes de `pnpm test`. Decisões, limitações e tempo medido: [nota técnica 2.5a](../../docs/technical/2.5a-executor-em-worker-thread.md).
+A thread recebe o ambiente vazio, nenhuma opção de linha de comando e um limite de 128 MB de memória. O que ela escreve em stdout e stderr é descartado e não chega à saída do processo. Os testes rodam as threads do `dist/`: rode `pnpm build` antes de `pnpm test`. Decisões, limitações e tempo medido: [nota técnica 2.5a](../../docs/technical/2.5a-executor-em-worker-thread.md).
