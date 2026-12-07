@@ -12,7 +12,11 @@ import type {
 } from "./results.js";
 import { LEASE_INTERVAL, query, readClock, single } from "./sql.js";
 
-const LEASE_LOST: LeaseLost = { ok: false, code: "lease_lost" };
+// Um objeto novo a cada recusa: quem recebe pode guardá-lo ou alterá-lo sem afetar
+// as outras respostas.
+function leaseLost(): LeaseLost {
+	return { ok: false, code: "lease_lost" };
+}
 
 // Único caminho para gravar em nome de um worker: heartbeat, conclusão, retentativa
 // e falha passam por aqui (ENG-J06). Numa transação só:
@@ -26,7 +30,10 @@ const LEASE_LOST: LeaseLost = { ok: false, code: "lease_lost" };
 // 3. Confere, no SQL, as três condições: `running`, o mesmo `lease_token` e
 //    `locked_until` estritamente maior que o relógio. O prazo sozinho não basta: depois
 //    que o lease de A vence, B recaptura o job e ganha um prazo novo e válido. É o
-//    token que diz que o lease é de B, e não de A.
+//    token que diz que o lease é de B, e não de A. O token é comparado como texto: um
+//    valor que não é UUID simplesmente não confere e dá `lease_lost`. Convertido para
+//    `uuid`, ele faria o PostgreSQL lançar 22P02 com o valor recebido na mensagem, e
+//    nenhuma mensagem de erro pode trazer um token.
 // 4. Chama `run` na mesma transação, com o job e o relógio lido.
 //
 // O lease pode vencer enquanto `run` executa, e a gravação continua valendo: a
@@ -35,18 +42,23 @@ const LEASE_LOST: LeaseLost = { ok: false, code: "lease_lost" };
 // outro worker; depois do commit, quem recapturar encontra o que foi gravado.
 //
 // Uma exceção em `run` desfaz tudo e chega a quem chamou.
+//
+// O `jobId` e o `leaseToken` são copiados na entrada, antes do primeiro await. Se o
+// objeto `lease` fosse relido depois da espera pela trava, quem chamou poderia tê-lo
+// alterado nesse meio-tempo, e a transação travaria um job e validaria outro.
 export async function withLease<T>(
 	db: Database,
 	lease: Lease,
 	run: (tx: Transaction, job: LeasedJob, ts: string) => Promise<T>,
 ): Promise<{ ok: true; value: T } | LeaseLost> {
+	const { jobId, leaseToken } = lease;
 	return inReadCommitted(db, async (tx) => {
 		const locked = await query(
 			tx,
 			"select id from jobs where id = $1 for update",
-			[lease.jobId],
+			[jobId],
 		);
-		if (locked.rowCount === 0) return LEASE_LOST;
+		if (locked.rowCount === 0) return leaseLost();
 
 		const ts = await readClock(tx);
 
@@ -61,16 +73,16 @@ export async function withLease<T>(
 			from jobs
 			where id = $1
 				and status = 'running'
-				and lease_token = $2
+				and lease_token::text = $2
 				and locked_until > $3::timestamptz`,
-			[lease.jobId, lease.leaseToken, ts],
+			[jobId, leaseToken, ts],
 		);
 		const row = rows[0];
-		if (!row) return LEASE_LOST;
+		if (!row) return leaseLost();
 
 		const job: LeasedJob = {
 			organizationId: row.organization_id,
-			jobId: lease.jobId,
+			jobId,
 			executionId: row.execution_id,
 			nodeId: row.node_id,
 			attempt: row.attempt_count,

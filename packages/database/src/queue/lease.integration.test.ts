@@ -244,8 +244,93 @@ describe("lease fencing", () => {
 			expect(finished.calls).toEqual([]);
 			expect(missing.result).toEqual(LEASE_LOST);
 			expect(missing.calls).toEqual([]);
+			// Cada recusa é um objeto novo, e não uma instância compartilhada.
+			expect(finished.result).not.toBe(missing.result);
 			expect(await queueSnapshot(pool, executionId)).toEqual(before);
 		});
+
+		it("a malformed token answers lease_lost, without an error that carries it", async () => {
+			const { pool } = database;
+			const { executionId, lease } = await leasedJob();
+			const before = await queueSnapshot(pool, executionId);
+
+			const malformed = await attempt({
+				...lease,
+				leaseToken: "fictitious-malformed-token",
+			});
+
+			expect(malformed.result).toEqual(LEASE_LOST);
+			expect(malformed.calls).toEqual([]);
+			expect(await queueSnapshot(pool, executionId)).toEqual(before);
+		});
+
+		it("a malformed job ID is still an exception (22P02)", async () => {
+			const { lease } = await leasedJob();
+
+			await expect(
+				attempt({ ...lease, jobId: "fictitious-malformed-id" }),
+			).rejects.toMatchObject({ code: "22P02" });
+		});
+	});
+
+	describe("lease object changed by the caller", () => {
+		it(
+			"uses the job and token read on entry, even if the caller changes the object during the lock wait",
+			async () => {
+				const { pool, db } = database;
+				const first = await leasedJob();
+				const second = await leasedJob();
+				const secondBefore = await queueSnapshot(
+					pool,
+					second.executionId,
+				);
+				const lease: Lease = { ...first.lease };
+				const blocker = await lockJobRow(pool, first.jobId);
+				const seen: string[] = [];
+				let pending: Promise<unknown> | undefined;
+				try {
+					const blockerPid = await backendPid(blocker);
+					pending = inBackground(
+						withLease(db, lease, async (tx, job, ts) => {
+							seen.push(job.jobId);
+							await tx.$client.query(
+								`update jobs set locked_until = $2::timestamptz + interval '30 seconds'
+								where id = $1`,
+								[job.jobId, ts],
+							);
+							return ts;
+						}),
+					);
+					// A operação espera a trava do primeiro job; só então o objeto muda.
+					await waiterOf(pool, blockerPid);
+					lease.jobId = second.jobId;
+					lease.leaseToken = second.lease.leaseToken;
+					await blocker.query("commit");
+
+					const result = await pending;
+					expect(result).toEqual({
+						ok: true,
+						value: expect.any(String) as unknown,
+					});
+					expect(seen).toEqual([first.jobId]);
+					const written = await pool.query<{ written: boolean }>(
+						"select locked_until = $2::timestamptz + interval '30 seconds' as written from jobs where id = $1",
+						[first.jobId, (result as { value: string }).value],
+					);
+					expect(written.rows[0]?.written).toBe(true);
+					expect(
+						await queueSnapshot(pool, second.executionId),
+					).toEqual(secondBefore);
+				} finally {
+					try {
+						await rollbackAndRelease(blocker);
+					} finally {
+						await pending?.catch(() => undefined);
+					}
+				}
+			},
+			TEST_TIMEOUT_MS,
+		);
 	});
 
 	describe("writes under a valid lease", () => {
