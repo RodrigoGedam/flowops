@@ -1429,3 +1429,26 @@
     - Para a 2.5c: o loop do worker guarda `jobId` e `leaseToken` da captura e trata `lease_lost` do heartbeat abandonando o resultado (ENG-J05 e J17).
 - **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
 - **Estado** em andamento.
+
+### 2.4b — Rodada 1 de correção
+
+- **Data** 07/12/2026.
+- **Inspeção** GPT-6.2 Astra high em `b76e07a`: REVISE, com os achados FLOW-24B-01 a FLOW-24B-08 e, nas limitações, a falta de um teste com uma versão mais nova que a fixada pela execução. As provas do tech lead em `b76e07a` passaram todas (`test` com 811 e `test:integration` com 267 aprovados). O Rodrigo aprovou a rodada 1 de 2.
+- **Branch e commits** `etapa/2.4b-captura-lease-e-fencing`, sobre `b76e07a`: `7c77b82` (FLOW-24B-01, 05 e 06), `301eb5b` (FLOW-24B-02), `3e762b4` (FLOW-24B-04), `7973e45` (teste da versão fixada), `d866d5e` (FLOW-24B-07 e 08), seguidos por este commit de documentação.
+- **Disposição dos achados**
+    - FLOW-24B-01, corrigido: o `withLease` copia `jobId` e `leaseToken` na entrada, antes do primeiro `await`. Teste: o objeto muda durante uma espera comprovada com `pg_blocking_pids`; a gravação vale para o job original, e o outro job fica intacto.
+    - FLOW-24B-02, corrigido: a tentativa nova grava `created_at` com o mesmo `ts` de `started_at`. Teste no SQL, na primeira captura e na recaptura.
+    - FLOW-24B-03, só documentado: limitação aceita na nota técnica (relógio do servidor recuado entre a consulta da captura e a leitura do `ts`).
+    - FLOW-24B-04, corrigido: a execução só vira `failed` se não restar etapa `queued` nem `running` da mesma organização e execução; senão, a conferência de linhas lança exceção e desfaz tudo. Teste em G3 com `normal` deixado em `queued`; o teste com o ramo irmão já `skipped` continua.
+    - FLOW-24B-05, corrigido: token comparado como texto (`lease_token::text = $2`). Token malformado → `lease_lost`; `jobId` malformado continua exceção (`22P02`). A frase da nota técnica foi ajustada.
+    - FLOW-24B-06, corrigido: um objeto `lease_lost` novo em cada recusa.
+    - FLOW-24B-07, corrigido: o teste do lease que vence durante `run` dá 3 s ao prazo e reprova com mensagem própria se o lease vencer antes de `run`; continua provando o vencimento visto pelo banco e a captura concorrente `empty` antes de a trava ser solta.
+    - FLOW-24B-08, corrigido: `capture-index` usa `rollbackAndRelease`; `leaseBySql` e `advanceExecution` liberam a conexão uma vez, descartam-na se o `ROLLBACK` falhar e preservam a exceção original.
+    - Teste novo das limitações: uma versão 2 com outro descendente de `t`, publicada depois do disparo; a falha terminal usa a versão 1, a fixada pela execução.
+- **Erros propositais** Aplicados sem commit sobre `d866d5e`, rodando os 37 testes de `src/queue`, e desfeitos com edição (conferidos com `sha1sum` e `git status` limpo), todos com saída 1: sem a cópia do `lease` (reprovou só o teste do objeto alterado durante a espera); `created_at` com o padrão da coluna (primeira captura e recaptura); execução `failed` sem conferir as etapas ativas (só o G3 com o ramo irmão em `queued`); token convertido para `uuid` (token malformado, pelos dois caminhos); versão mais recente no lugar da fixada (só o teste da versão fixada).
+- **Comandos e resultados reais** Antes de cada commit, `index`, `identity` e `message` com 0; depois, `history` com 0; mensagens sem BOM. Clone limpo de **`d866d5e`**, o último commit de código, todos com 0: install, `index`, `format:check`, `lint`, `typecheck`, `test` (811 aprovados e 2 pulados), `build`, `db:check`, `test:integration` (274 aprovados e 3 pulados), autoteste da higiene, `history`, e no projeto Compose `flowops-proof-2-4b` `up -d --wait`, `db:migrate` duas vezes (5 migrations) e `down -v`, sem contêiner nem volume restante. As provas do clone limpo do HEAD final vão no `worker_done`.
+- **Desvios** Cinco commits de código e um de documentação, em vez de um commit por achado: os achados do mesmo arquivo foram agrupados (01, 05 e 06 no `lease.ts`; 07 e 08 só em testes). Nenhum arquivo fora dos da ordem.
+- **Worker** Claude Sonnet 5.5 high pedido; observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão.
+- **Último commit verde** `d866d5e`, o último commit de código provado.
+- **Próxima ação** O tech lead reproduz as provas num clone descartável, encaminha a correção à reinspeção e apresenta o resultado ao Rodrigo. Push, PR e integração continuam sem autorização.
+- **Estado** em andamento.
