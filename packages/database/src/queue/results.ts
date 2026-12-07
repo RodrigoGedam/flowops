@@ -18,3 +18,29 @@ export type LeasedJob = {
 	// Número da tentativa em andamento: o `attempt_count` do job.
 	attempt: number;
 };
+
+// O job capturado. O `lockedUntil` é só informativo: o relógio do worker pode
+// divergir do relógio do banco, e quem decide se o lease vale é o banco (ENG-J06).
+// Como o `ts` das operações, ele é texto, com os microssegundos do banco.
+export type CapturedJob = {
+	organizationId: string;
+	jobId: string;
+	executionId: string;
+	stepId: string;
+	nodeId: string;
+	attempt: number;
+	leaseToken: string;
+	lockedUntil: string;
+};
+
+export type CaptureJobResult =
+	| { kind: "empty" }
+	| { kind: "captured"; job: CapturedJob }
+	// A 4ª tentativa perdeu o lease, e a captura aplicou a falha terminal (ENG-J14).
+	| {
+			kind: "exhausted";
+			organizationId: string;
+			jobId: string;
+			executionId: string;
+			nodeId: string;
+	  };

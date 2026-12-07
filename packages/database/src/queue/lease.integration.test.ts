@@ -21,6 +21,7 @@ import {
 	withinDeadline,
 } from "../operations/integration-fixtures.js";
 import { startTestDatabase, type TestDatabase } from "../testing/index.js";
+import { captureJob } from "./capture.js";
 import { renewLease, withLease } from "./lease.js";
 import type { Lease } from "./results.js";
 
@@ -268,11 +269,11 @@ describe("lease fencing", () => {
 						// captura a pula, e não espera.
 						expect(
 							await withinDeadline(
-								capturableNow(pool),
+								captureJob(database.db),
 								NO_WAIT_MS,
 								"the concurrent capture",
 							),
-						).toEqual([]);
+						).toEqual({ kind: "empty" });
 						await tx.$client.query(
 							`update jobs set locked_until = $2::timestamptz + interval '30 seconds'
 							where id = $1`,
