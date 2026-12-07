@@ -124,11 +124,19 @@ export async function failStepTerminally(
 	);
 	expectRows(skipped.rowCount, plan.skipped.length, "etapas puladas");
 
-	// 5. A execução (ENG-S12).
+	// 5. A execução (ENG-S12), só se nenhuma etapa dela ficou `queued` ou `running`.
+	// Execução terminal com etapa ativa viola a ENG-S15. Uma etapa assim, fora dos
+	// descendentes, é estado inconsistente (um ramo irmão que não foi pulado, por
+	// exemplo): o UPDATE não altera a linha, e a conferência abaixo desfaz tudo.
 	const execution = await query(
 		tx,
 		`update executions set status = 'failed', finished_at = $3::timestamptz
-		where organization_id = $1 and id = $2 and status = 'running'`,
+		where organization_id = $1 and id = $2 and status = 'running'
+			and not exists (
+				select 1 from execution_steps
+				where organization_id = $1 and execution_id = $2
+					and status in ('queued', 'running')
+			)`,
 		[organizationId, executionId, ts],
 	);
 	expectRows(execution.rowCount, 1, "falha da execução");

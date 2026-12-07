@@ -243,6 +243,29 @@ describe("terminal failure", () => {
 		});
 	});
 
+	it("rejects and writes nothing when a sibling branch of G3 is still queued", async () => {
+		const { pool } = database;
+		const { executionId } = await triggeredExecution(database.db, pool, G3);
+		// Estado inconsistente gravado direto: `c` concluiu com `true`, mas `normal`, do
+		// ramo não escolhido, ficou `queued` em vez de `skipped`.
+		const jobId = await advanceExecution(pool, executionId, "high", {
+			succeeded: [
+				{ nodeId: "t", output: "{}" },
+				{ nodeId: "c", output: '{"result": true}' },
+			],
+		});
+		const lease = await leaseBySql(pool, jobId);
+		const before = await queueSnapshot(pool, executionId);
+
+		await expect(
+			failUnderLease(lease, {
+				attempt: "failed",
+				errorCode: "transform_path_missing",
+			}),
+		).rejects.toThrow("falha da execução");
+		expect(await queueSnapshot(pool, executionId)).toEqual(before);
+	});
+
 	it("leaves another execution of the same workflow unchanged", async () => {
 		const { pool, db } = database;
 		const first = await triggeredExecution(db, pool);
