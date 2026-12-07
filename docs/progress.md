@@ -1343,3 +1343,15 @@
     - Para a 2.6a: traduzir as recusas para 404, 409, 413 e 422; registrar só o `safeErrorCode` (o erro do Drizzle traz o input nos parâmetros); validar o formato UUID dos IDs.
 - **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
 - **Estado** em andamento.
+
+### 2.4a — Inspeção e pausa de 06/12/2026
+
+- **Provas do tech lead** Clone limpo de `05b3fe0`, todas com saída 0: install, `index`, `format:check`, `lint`, `typecheck`, `test` (811 aprovados e 2 pulados), `build`, `db:check`, `test:integration` (231 aprovados e 3 pulados), autoteste da higiene e `history`. No projeto Compose `flowops-proof-tl-2-4a`: `up -d --wait`, `db:migrate` duas vezes e `down -v`, sem restos. Nenhuma mensagem de commit tem BOM.
+- **Inspeção** GPT-6.2 Sol high em `05b3fe0`, revisão estática: APPROVED, com 4 achados baixos:
+    - FLOW-24A-01, `trigger.integration.test.ts:153`: em todos os grafos testados o gatilho é o primeiro nó. Falta disparar o G1 com os nós em outra ordem e conferir que o único job é o de `t`.
+    - FLOW-24A-02, `trigger.integration.test.ts:191`: as versões são criadas em ordem de número e de data. Falta um caso com `created_at` em ordem inversa, em que a execução fixa a versão de maior `number`.
+    - FLOW-24A-03, nota técnica (linha 122) e comentário em `trigger.ts:79`: o planejador só confere a topologia, não o `schemaVersion`. O texto deve dizer isso e que o disparo depende da validação feita na publicação.
+    - FLOW-24A-04, `packages/database/README.md:109`: o seed faz dois `INSERT` antes da trava do workflow. A frase "todas começam pela trava" só vale para publicação, arquivamento e disparo.
+- **Decisão pendente do Rodrigo** Corrigir os quatro achados numa rodada curta antes do PR (recomendação do tech lead) ou registrá-los no backlog e seguir para o PR.
+- **Próxima ação** Obter essa decisão. Se houver correção: um commit do worker, provas em clone limpo e reinspeção só da correção. O push, o PR e a integração ainda não foram autorizados.
+- **Estado** em andamento.
