@@ -4,6 +4,7 @@
 	"type": "module",
 	"dependencies": {
 		"@flowops/observability": "workspace:*",
+		"@flowops/workflow-engine": "workspace:*",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
