@@ -3,6 +3,7 @@
 // preferiria uma leitura sequencial; por isso as alternativas são desligadas só na
 // transação do teste (SET LOCAL), e o plano que sobra mostra o que o índice oferece.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rollbackAndRelease } from "../operations/integration-fixtures.js";
 import { startTestDatabase, type TestDatabase } from "../testing/index.js";
 import { CAPTURE_QUERY } from "./capture-query.js";
 
@@ -48,8 +49,7 @@ describe("capture index", () => {
 				nodes.filter((node) => node["Node Type"].includes("Sort")),
 			).toEqual([]);
 		} finally {
-			await client.query("rollback");
-			client.release();
+			await rollbackAndRelease(client);
 		}
 	});
 });

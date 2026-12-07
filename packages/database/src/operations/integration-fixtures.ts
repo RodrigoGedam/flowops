@@ -338,6 +338,7 @@ export async function triggerAgain(
 // estava `running`, a tentativa atual vira `abandoned`.
 export async function leaseBySql(pool: Pool, jobId: string): Promise<Lease> {
 	const client = await pool.connect();
+	let discard = false;
 	try {
 		await client.query("begin");
 		const job = await client.query<{
@@ -396,10 +397,14 @@ export async function leaseBySql(pool: Pool, jobId: string): Promise<Lease> {
 		await client.query("commit");
 		return { jobId, leaseToken: lease.lease_token };
 	} catch (error) {
-		await client.query("rollback").catch(() => undefined);
+		// A exceção original é a que sobe. Se o ROLLBACK também falhar, a conexão é
+		// descartada, para não voltar ao pool no meio de uma transação.
+		await client.query("rollback").catch(() => {
+			discard = true;
+		});
 		throw error;
 	} finally {
-		client.release();
+		client.release(discard);
 	}
 }
 
@@ -527,6 +532,7 @@ export async function advanceExecution(
 	},
 ): Promise<string> {
 	const client = await pool.connect();
+	let discard = false;
 	try {
 		await client.query("begin");
 		await client.query(
@@ -562,10 +568,14 @@ export async function advanceExecution(
 		if (jobId === undefined) throw new Error("fixture job is missing");
 		return jobId;
 	} catch (error) {
-		await client.query("rollback").catch(() => undefined);
+		// A exceção original é a que sobe. Se o ROLLBACK também falhar, a conexão é
+		// descartada, para não voltar ao pool no meio de uma transação.
+		await client.query("rollback").catch(() => {
+			discard = true;
+		});
 		throw error;
 	} finally {
-		client.release();
+		client.release(discard);
 	}
 }
 

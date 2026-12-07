@@ -339,9 +339,11 @@ describe("lease fencing", () => {
 			async () => {
 				const { pool } = database;
 				const { jobId, lease } = await leasedJob();
-				// Prazo de 1 s: dentro de `run`, o teste deixa o relógio passar dele.
+				// Prazo de 3 s: margem para o fencing conferir o lease e `run` começar antes
+				// do vencimento, mesmo numa máquina lenta. Dentro de `run`, o teste deixa o
+				// relógio passar dele.
 				await pool.query(
-					"update jobs set locked_until = clock_timestamp() + interval '1 second' where id = $1",
+					"update jobs set locked_until = clock_timestamp() + interval '3 seconds' where id = $1",
 					[jobId],
 				);
 
@@ -352,6 +354,7 @@ describe("lease fencing", () => {
 						database.db,
 						lease,
 						async (tx, job, ts) => {
+							// O banco passa a ver o prazo vencido, com a linha ainda travada.
 							await untilLeaseExpires(pool, job.jobId);
 							// O job está vencido para o banco, mas a linha segue travada: a
 							// captura a pula, e não espera.
@@ -377,11 +380,16 @@ describe("lease fencing", () => {
 					await capture?.catch(() => undefined);
 				}
 
+				// `lease_lost` aqui não prova nada sobre o vencimento durante `run`: o lease
+				// venceu antes de `run` começar, e a margem foi curta para esta máquina.
+				if (!result.ok)
+					throw new Error(
+						"the lease expired before run started; the 3 s margin was too short",
+					);
 				expect(result).toEqual({
 					ok: true,
 					value: expect.any(String) as unknown,
 				});
-				if (!result.ok) throw new Error("not written");
 				const job = await pool.query<{ written: boolean }>(
 					"select locked_until = $2::timestamptz + interval '30 seconds' as written from jobs where id = $1",
 					[jobId, result.value],
