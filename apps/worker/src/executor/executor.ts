@@ -142,6 +142,11 @@ export function startStep(
 			// Sem as opções de linha de comando do processo (por exemplo, as de um
 			// test runner ou de um depurador).
 			execArgv: [],
+			// Sem isto, o que a thread escreve em stdout e stderr sai no processo do
+			// worker, e um erro impresso por uma etapa levaria dados do input ao log.
+			// Com `true`, a saída vai para streams próprios, drenados abaixo.
+			stdout: true,
+			stderr: true,
 			resourceLimits: {
 				maxOldGenerationSizeMb: THREAD_MAX_OLD_GENERATION_MB,
 			},
@@ -152,6 +157,10 @@ export function startStep(
 		return { result, ended, cancel: () => settle({ status: "canceled" }) };
 	}
 
+	// Drena a saída da thread sem encaminhá-la a lugar nenhum. Um stream que ninguém
+	// lê acumularia tudo em memória.
+	worker.stdout.resume();
+	worker.stderr.resume();
 	worker.on("message", onMessage);
 	worker.on("messageerror", settleFailure);
 	// Este ouvinte fica ativo até o exit: um `error` sem ouvinte derrubaria o worker

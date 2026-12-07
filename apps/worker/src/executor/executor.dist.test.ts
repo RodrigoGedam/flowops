@@ -1,4 +1,6 @@
+import { spawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
+import { fileURLToPath } from "node:url";
 import { executeStep, type ExecuteStepContext } from "@flowops/workflow-engine";
 import { beforeAll, describe, expect, it } from "vitest";
 import { distUrl, requireDist, withDeadline } from "./testing/support.js";
@@ -7,12 +9,19 @@ import { distUrl, requireDist, withDeadline } from "./testing/support.js";
 // processo do worker vai usá-lo.
 const EXECUTOR = "executor.js";
 const BUSY_THREAD = "testing/busy-thread.js";
+const PRINT_RUNNER = "testing/print-runner.js";
 
 type ExecutorModule = typeof import("./executor.js");
 let startStep: ExecutorModule["startStep"];
 
 beforeAll(async () => {
-	requireDist(EXECUTOR, "step-thread.js", BUSY_THREAD);
+	requireDist(
+		EXECUTOR,
+		"step-thread.js",
+		BUSY_THREAD,
+		PRINT_RUNNER,
+		"testing/print-thread.js",
+	);
 	({ startStep } = (await import(distUrl(EXECUTOR).href)) as ExecutorModule);
 });
 
@@ -100,4 +109,44 @@ describe("startStep from dist", () => {
 			await withDeadline(handle.ended, 10_000, "ended");
 		}
 	});
+
+	// FLOW-25A-01: num processo filho, para capturar a saída inteira do processo, que
+	// é onde a saída da thread apareceria sem `stdout: true` e `stderr: true`.
+	it(
+		"keeps what the thread prints out of the process output",
+		{ timeout: 20_000 },
+		async () => {
+			const child = spawn(
+				process.execPath,
+				[fileURLToPath(distUrl(PRINT_RUNNER))],
+				{
+					stdio: ["ignore", "pipe", "pipe"],
+				},
+			);
+			let output = "";
+			for (const stream of [child.stdout, child.stderr]) {
+				stream.setEncoding("utf8");
+				stream.on("data", (chunk: string) => {
+					output += chunk;
+				});
+			}
+			// "close" só dispara depois que stdout e stderr terminam: a saída está completa.
+			const closed = new Promise<number | null>((resolve, reject) => {
+				child.once("error", reject);
+				child.once("close", resolve);
+			});
+			try {
+				expect(await withDeadline(closed, 15_000, "child exit")).toBe(
+					0,
+				);
+				expect(output).toContain(
+					'RESULT {"status":"failed","code":"step_internal_error"}',
+				);
+				expect(output).not.toContain("FICTITIOUS");
+			} finally {
+				if (child.exitCode === null && child.signalCode === null)
+					child.kill("SIGKILL");
+			}
+		},
+	);
 });
