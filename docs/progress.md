@@ -1468,3 +1468,37 @@
 - **Worker:** Claude Sonnet 5.5 high, pedido e observado, na construção e na correção.
 - **Último commit verde:** `74da4f5`.
 - **Estado:** concluído e validado.
+
+## 2.5a — Executor em `worker_thread`
+
+- **Data** 07/12/2026.
+- **Fase / ID** Etapa 2 / 2.5a.
+- **Branch e commits** `etapa/2.5a-executor-em-worker-thread`, criada sobre a `main` em `bba9bab`. Os commits são `047ef9f` (dependência do motor, protocolo, thread real e testes dela) e `6104a40` (`startStep`, prazo, erros, `cancel()`, threads de teste e testes), seguidos por este commit de documentação.
+- **Objetivo e aceite** Criar, em `apps/worker/src/executor/`, o executor que roda uma etapa numa `worker_thread`, com prazo de 10 s e encerramento da thread, sem banco e sem ligá-lo ao processo. A [ordem aprovada](work-orders/2.5a.md) define os catorze aceites.
+- **Alterações realizadas**
+    - `apps/worker/package.json`, `pnpm-lock.yaml` e `tsconfig.json`: dependência `@flowops/workflow-engine` (`workspace:*`) e referência ao projeto do motor.
+    - `apps/worker/src/executor/`: `protocol.ts`, `step-thread.ts`, `executor.ts`, três arquivos de teste (`step-thread`, 2 testes; `executor`, 36; `executor.dist`, 2) e a pasta `testing/`, com nove threads de teste e dois arquivos de apoio.
+    - README do worker (seção "Executor de etapas"), nota técnica e índice.
+- **Arquivos relevantes** `apps/worker/` (`package.json`, `tsconfig.json`, `README.md`, `src/executor/`), `pnpm-lock.yaml`, `docs/technical/2.5a-executor-em-worker-thread.md`, `docs/technical/README.md` e este handoff.
+- **Decisões e ADRs** Sem ADR novo e sem dependência externa. Aplicam-se os ADRs 0002 e 0008. As decisões estão na [nota técnica](technical/2.5a-executor-em-worker-thread.md).
+- **Desvios da ordem**
+    - Arquivos de apoio em `testing/` além das threads: `support.ts` (caminhos do `dist/`, mensagem clara sem ele e espera com prazo) e `thread-data.ts` (leitura das instruções das threads de teste). Nenhum código de produção os importa.
+    - As threads de teste leem as instruções do campo `input` do `ExecuteStepContext`, que é o único dado que o `startStep` envia.
+    - O `afterEach` de `executor.test.ts` chama `cancel()` e aguarda o `ended` de todas as threads criadas no teste, no lugar de um `finally` em cada teste. Os testes de `executor.dist.test.ts` usam `finally`.
+    - Testes além dos pedidos: `-0` atravessando a thread, `succeeded` com `output: undefined` e mensagem que não é objeto.
+    - Erro proposital 5 aplicado no `exit` (a saída sem resposta deixou de decidir). O teste do arquivo inexistente continuou passando, porque essa falha chega pelo evento `error` (`MODULE_NOT_FOUND`).
+- **Documento técnico** [2.5a — Executor em `worker_thread`](technical/2.5a-executor-em-worker-thread.md), listado em `docs/technical/README.md`.
+- **Worker e revisor** Claude Sonnet 5.5 high pedido (ordem); observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão. Inspetor previsto: GPT-6.2 Sol high, em sessão nova; ainda não executado.
+- **Comandos de validação e resultados reais**
+    - Antes de cada commit, `index`, `identity` e `message` saíram com 0; depois de cada commit, `history` saiu com 0. As mensagens foram escritas sem BOM. A formatação usou `bash scripts/format-check.sh --write -- <arquivos>`, `git add` de novo e `pnpm format:check` com 0.
+    - Clone limpo (diretório temporário do sistema, com `cp .env.example .env`) de **`6104a40`**, o último commit de código, todos com 0: `pnpm install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (851 aprovados e 2 pulados, 35 arquivos), `build`, `db:check`, `test:integration` (274 aprovados e 3 pulados, os três de link simbólico, que rodam no CI Linux), o autoteste da higiene e `history`. Sem contêiner nem volume restante; o clone foi removido.
+    - Erros propositais, aplicados sem commit sobre `6104a40`, com `pnpm build` antes de cada rodada, rodando os 40 testes de `apps/worker/src/executor`, e desfeitos com edição (conferidos com `sha1sum` e `git status` limpo). Todos saíram com código 1: (1) sem conferir o tempo na resposta → resposta aos 10.000 ms; (2) `>` no lugar de `>=` → resposta, erro e saída muda aos 10.000 ms; (3) sem rearmar → temporizador aos 9.999 ms e o teste de 10 s reais; (4) sem `terminate()` no prazo → temporizador aos 10.000 ms e o teste de 10 s reais, pelo prazo da espera do `ended`; (5) saída sem resposta ignorada → saída 0 sem resposta e saída muda aos 10.000 ms, pelo prazo da espera; (6) resposta fora do formato aceita → as sete respostas fora do formato; (7) sem `env: {}` → ambiente vazio; (8) sem o limite de memória → falta de memória; (9) `result` esperando `ended` → `result` sem esperar `ended`. Depois de desfeitos, `pnpm build` e os 40 testes passaram.
+    - Tempo do `startStep` até o `result` de um `manual_trigger`, do `dist/`: mediana de 73,1 e 75,5 ms em duas rodadas de 30 (Intel Core i3-10110U, 12 GB, Windows 11, Node 24.21.0). Detalhes na nota técnica.
+    - Não executados: `gh pr checks` e `pnpm audit`. Nada de push, PR ou merge.
+- **Último commit verde** `6104a40` é o último commit de código provado. O `worker_done` registra o hash do HEAD com a documentação e os resultados do clone limpo desse HEAD.
+- **Pendências, riscos e limitações**
+    - Inspeção independente e aprovação final do Rodrigo pendentes.
+    - Limitação aceita: uma única alocação enorme na thread ainda pode derrubar o processo, mesmo com o limite de 128 MB (nota técnica).
+    - Para a 2.5b e a 2.5c: gravar o `result` dentro do `withLease`; nunca gravar `canceled`; esperar o `ended` no encerramento do processo; ler a flag e decidir `faultInjectionEnabled` antes do `startStep`.
+- **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
+- **Estado** em andamento.

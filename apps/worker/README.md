@@ -24,3 +24,13 @@ O encerramento por mensagem IPC (usado pelos testes no Windows) só existe com `
 Uma variável inválida encerra o processo com código 1; a mensagem cita só o nome, nunca o valor.
 
 Os logs usam o mesmo logger da API (`@flowops/observability`), com `service: "worker"`. Decisões, versões e o teste de encerramento no Windows: [nota técnica 1.5b](../../docs/technical/1.5b-api-e-worker.md).
+
+## Executor de etapas
+
+`src/executor/` tem o `startStep(request, options?)`, que roda uma etapa do motor numa `worker_thread` nova, com prazo de 10 s (ENG-J12 e J16). O processo **ainda não o usa**: o `main.ts` continua com o laço ocioso, e o loop que captura jobs e chama o executor entra na 2.5c.
+
+- `result`: o primeiro desfecho, que nunca rejeita: o resultado do motor, `step_timeout`, `step_internal_error` ou `canceled` (só depois de `cancel()`).
+- `ended`: resolve quando a thread terminou.
+- `cancel()`: encerra a thread.
+
+A thread recebe o ambiente vazio, nenhuma opção de linha de comando e um limite de 128 MB de memória. Os testes rodam as threads do `dist/`: rode `pnpm build` antes de `pnpm test`. Decisões, limitações e tempo medido: [nota técnica 2.5a](../../docs/technical/2.5a-executor-em-worker-thread.md).
