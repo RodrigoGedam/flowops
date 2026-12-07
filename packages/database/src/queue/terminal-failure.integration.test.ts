@@ -13,10 +13,12 @@ import {
 	jobsOf,
 	leaseBySql,
 	queueSnapshot,
+	readGraph,
 	stepsOf,
 	triggerAgain,
 	triggeredExecution,
 } from "../operations/integration-fixtures.js";
+import { publishGraph } from "../operations/index.js";
 import { startTestDatabase, type TestDatabase } from "../testing/index.js";
 import { withLease } from "./lease.js";
 import type { Lease } from "./results.js";
@@ -24,6 +26,16 @@ import {
 	failStepTerminally,
 	type TerminalOutcome,
 } from "./terminal-failure.js";
+
+// Outra versão do G1: o gatilho leva a um só nó, que não existe na versão 1.
+const VERSION_2 = `{
+	"schemaVersion": 1,
+	"nodes": [
+		{ "id": "t", "type": "manual_trigger", "config": {} },
+		{ "id": "other", "type": "transform", "config": { "mapping": { "k": { "value": 1 } } } }
+	],
+	"edges": [{ "id": "e1", "source": "t", "target": "other" }]
+}`;
 
 describe("terminal failure", () => {
 	let database: TestDatabase;
@@ -264,6 +276,43 @@ describe("terminal failure", () => {
 			}),
 		).rejects.toThrow("falha da execução");
 		expect(await queueSnapshot(pool, executionId)).toEqual(before);
+	});
+
+	it("plans the skipped steps from the version pinned by the execution, not the latest one", async () => {
+		const { pool, db } = database;
+		const { organizationId, workflowId, executionId, jobId } =
+			await triggeredExecution(db, pool);
+		// Versão 2, publicada depois do disparo, com outro descendente de `t`.
+		const published = await publishGraph(db, {
+			organizationId,
+			workflowId,
+			graph: readGraph(VERSION_2),
+			faultInjectionEnabled: true,
+		});
+		expect(published).toMatchObject({ ok: true, number: 2 });
+		const lease = await leaseBySql(pool, jobId);
+
+		await failUnderLease(lease, {
+			attempt: "failed",
+			errorCode: "output_too_large",
+		});
+
+		expect(await stepsOf(pool, executionId)).toEqual([
+			expect.objectContaining({
+				node_id: "is_priority",
+				status: "skipped",
+				skip_reason: "upstream_failed",
+			}),
+			expect.objectContaining({
+				node_id: "set_priority",
+				status: "skipped",
+				skip_reason: "upstream_failed",
+			}),
+			expect.objectContaining({ node_id: "t", status: "failed" }),
+		]);
+		expect(await executionStateOf(pool, executionId)).toMatchObject({
+			status: "failed",
+		});
 	});
 
 	it("leaves another execution of the same workflow unchanged", async () => {
