@@ -1391,3 +1391,41 @@
 - **Worker:** Claude Sonnet 5.5 high, pedido e observado, na construção e na correção.
 - **Último commit verde:** `7cf6952`.
 - **Estado:** concluído e validado.
+
+## 2.4b — Captura, lease e fencing
+
+- **Data** 07/12/2026.
+- **Fase / ID** Etapa 2 / 2.4b.
+- **Branch e commits** `etapa/2.4b-captura-lease-e-fencing`, criada sobre a `main` em `0aa587b`. Os commits são `99d29a3` (índice, migration `0004` e testes de schema), `9ec8402` (`withLease`, `renewLease` e testes), `1286e34` (`failStepTerminally` e testes), `11e569b` (`captureJob`, exportações e testes) e `85bf8f6` (testes com prazo aguardam a captura pendente), seguidos por este commit de documentação.
+- **Objetivo e aceite** Criar, em `packages/database/src/queue/`, as operações com que um worker pega um job, mantém o lease e grava sob fencing, mais a falha terminal completa. A [ordem aprovada](work-orders/2.4b.md) define os catorze aceites.
+- **Alterações realizadas**
+    - `packages/database/src/schema/tables.ts`: índice `jobs_capture_idx`, btree em `(run_at, id)`, parcial para `queued` e `running`. Migration `0004_add_job_capture_index.sql`, snapshot e journal, gerados pelo `drizzle-kit` sem edição.
+    - `packages/database/src/queue/`: `capture-query.ts`, `sql.ts`, `lease.ts`, `terminal-failure.ts`, `capture.ts`, `results.ts`, `index.ts` e cinco arquivos de teste de integração (`capture-index`, 1 teste; `lease`, 11; `terminal-failure`, 6; `capture`, 11; `capture-atomicity`, 1). `package.json` com o subcaminho `./queue`.
+    - `schema-catalog.integration.test.ts`: quatro adulterações do índice novo. `integration-fixtures.ts`: apoio aos testes da fila.
+    - Ajustes de texto da 2.4a: FLOW-24A-03 no comentário de `trigger.ts` e na nota técnica da 2.4a; FLOW-24A-05 no comentário do `lockWorkflow`. Nenhum comportamento mudou.
+    - README do pacote (seção "Fila de jobs"), nota técnica e índice.
+- **Arquivos relevantes** `packages/database/` (`package.json`, `src/schema/tables.ts`, `migrations/`, `src/queue/`, `src/schema-catalog.integration.test.ts`, `src/operations/integration-fixtures.ts`, `src/operations/trigger.ts`, `src/operations/workflow-lock.ts`, `README.md`), `docs/technical/2.4a-disparo-transacional.md`, `docs/technical/2.4b-captura-lease-e-fencing.md`, `docs/technical/README.md` e este handoff.
+- **Decisões e ADRs** Sem ADR novo e sem dependência nova. Aplicam-se os ADRs 0002, 0005 e 0008. As decisões estão na [nota técnica](technical/2.4b-captura-lease-e-fencing.md).
+- **Desvios da ordem**
+    - Seis commits em vez de cinco: `85bf8f6` corrige dois testes com prazo, que não aguardavam a captura pendente depois de soltar a trava. Com o erro proposital 4, a captura atrasada terminava dentro do teste seguinte e derrubava três testes vizinhos. Só testes mudaram.
+    - O texto da consulta da captura ficou num arquivo próprio (`capture-query.ts`), criado no passo 1, para o teste do `EXPLAIN` usar exatamente o texto da operação.
+    - As operações da fila usam SQL escrito à mão, pela conexão da transação, e não o construtor do Drizzle (veja a nota técnica).
+    - O teste "lease vence enquanto `run` executa" também deixa o relógio do banco passar, por cerca de 1 s, além do cenário (c). Só assim o job fica vencido na versão confirmada enquanto a linha está travada, e a captura concorrente prova o `SKIP LOCKED`.
+    - Os testes do lease e da falha terminal montam o lease por SQL (`leaseBySql`), porque o `captureJob` só existe no passo 4. A recaptura real pelo `captureJob` aparece num teste a mais, na captura (X09).
+    - Testes além dos pedidos: duas adulterações do índice (colunas em outra ordem e índice ausente); falha terminal com `abandoned` dentro do `withLease`; descendente fora de `queued` → exceção e nada gravado; fencing depois de uma recaptura real (X09).
+    - O erro 9 foi aplicado como na 2.4a: a execução atualizada numa transação separada, depois do commit. É essa forma que o teste de tudo ou nada pega.
+- **Documento técnico** [2.4b — Captura, lease e fencing](technical/2.4b-captura-lease-e-fencing.md), listado em `docs/technical/README.md`.
+- **Worker e revisor** Claude Sonnet 5.5 high pedido (ordem); observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão. Inspetor previsto: GPT-6.2 Astra high, em sessão nova; ainda não executado.
+- **Comandos de validação e resultados reais**
+    - Antes de cada commit, `index`, `identity` e `message` saíram com 0; depois de cada commit, `history` saiu com 0. As mensagens foram escritas sem BOM. A formatação usou `bash scripts/format-check.sh --write -- <arquivos>`, `git add` de novo e `pnpm format:check` com 0.
+    - Clone limpo (diretório temporário do sistema, com `cp .env.example .env`) de **`85bf8f6`**, o último commit de código, todos com 0: `pnpm install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (811 aprovados e 2 pulados), `build`, `db:check`, `test:integration` (267 aprovados e 3 pulados, os três de link simbólico, que rodam no CI Linux), o autoteste da higiene e `history`. No projeto Compose `flowops-proof-2-4b`: `up -d --wait`, `db:migrate` duas vezes (5 migrations registradas) e `down -v`, todos com 0, sem contêiner nem volume restante.
+    - Erros propositais, aplicados sem commit sobre `11e569b` e desfeitos com edição, rodando os 30 testes de `src/queue` (saída 1 em cada): relógio no comando da trava ("(c)", pelos dois caminhos); sem o token ("(a)" e X09); sem o prazo ("(b)" e "(c)"); sem `SKIP LOCKED` (os dois testes de disputa e o do lease vencido durante `run`; repetido sobre `85bf8f6`, só esses três); sem o filtro de `run_at` ("fila vazia e `run_at` futuro"); sem abandonar a tentativa anterior (J13 e J14); sem o caso J14 (J14 e tudo ou nada); sem os descendentes (J14, falha terminal `failed`, G3 e descendente fora de `queued`); execução fora da transação (tudo ou nada, J14 e quatro testes da falha terminal). A tabela está na nota técnica.
+    - Não executados: `gh pr checks` e `pnpm audit`. Nada de push, PR ou merge.
+- **Último commit verde** `85bf8f6` é o último commit de código provado. O `worker_done` registra o hash do HEAD com a documentação e os resultados do clone limpo desse HEAD.
+- **Pendências, riscos e limitações**
+    - Inspeção independente e aprovação final do Rodrigo pendentes.
+    - Limitação aceita (Q5): um grafo inválido ou um estado inconsistente gravado direto no banco faz a captura daquele job lançar exceção toda vez e bloqueia a fila atrás dele. Não há quarentena.
+    - Para a 2.5b: gravar a conclusão e a retentativa dentro do `withLease`; usar o `failStepTerminally` na falha sem retentativa e na 4ª tentativa; concluir o job atual antes de inserir o sucessor, na mesma transação (índice parcial da 2.4a).
+    - Para a 2.5c: o loop do worker guarda `jobId` e `leaseToken` da captura e trata `lease_lost` do heartbeat abandonando o resultado (ENG-J05 e J17).
+- **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
+- **Estado** em andamento.

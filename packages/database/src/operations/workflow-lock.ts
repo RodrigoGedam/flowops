@@ -85,9 +85,11 @@ export async function inReadCommitted<T>(
 // espera os disparos em curso confirmarem a execução.
 export type WorkflowLockStrength = "update" | "share";
 
-// Primeiro comando da transação, e sozinho: SELECT ... FOR UPDATE (ou FOR SHARE) na
-// linha do workflow. Quem chega depois espera aqui até o commit de quem travou, se as
-// duas travas se excluem. Tudo o que
+// SELECT ... FOR UPDATE (ou FOR SHARE) na linha do workflow, num comando sozinho. Na
+// publicação, no arquivamento e no disparo, é o primeiro comando da transação. O seed
+// faz dois INSERT antes dela (a organização e o workflow, com ON CONFLICT DO NOTHING)
+// e lê a versão depois dela. Quem chega depois espera aqui até o commit de quem
+// travou, se as duas travas se excluem. Tudo o que
 // depende do estado do workflow (rascunho, última versão) é lido num comando
 // seguinte, cujo snapshot já inclui o que foi confirmado durante a espera. Se o
 // rascunho ou o número viessem neste mesmo comando, seriam os de antes da espera.

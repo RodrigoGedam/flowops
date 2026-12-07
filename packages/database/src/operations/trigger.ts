@@ -77,10 +77,12 @@ export function triggerWorkflow(
 		if (!version) return { ok: false, code: "workflow_not_published" };
 
 		// O grafo foi validado na publicação e a versão é imutável (trigger da 0002):
-		// não há validação de novo, e o disparo depende dela. O plano só confere a
-		// topologia (nós, arestas, saídas, gatilho único e alcance), não o
-		// schemaVersion nem a configuração dos nós. Se a topologia estiver errada, o
-		// plano lança exceção, e nada é gravado.
+		// não há validação de novo, e o disparo depende dela. O plano aplica só algumas
+		// verificações de topologia (nós, extremidades das arestas, gatilho único e
+		// alcance) e lança exceção quando uma delas falha; nesse caso, nada é gravado.
+		// Ele não confere o schemaVersion nem a configuração dos nós. Da saída de cada
+		// aresta, só confere se o sourceOutput está presente conforme o tipo do nó: os
+		// valores "true" e "false" são conferidos na publicação.
 		const plan = createExecutionPlan(version.graph as StructuralGraph);
 
 		// 3. Flag (ENG-F05). Todo nó da versão é alcançável a partir do gatilho, então
