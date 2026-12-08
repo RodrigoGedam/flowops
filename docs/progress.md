@@ -294,7 +294,9 @@
     - FLOW-15A-04 e 15 a 17 (banco);
     - FLOW-15B-12 a 16 (API);
     - FLOW-23B-OBS-IDLE-END (teste de `database.integration.test.ts`: conferir o retorno do `pg_terminate_backend`, dar prazo à espera pelo `end` e restaurar o mock mesmo se o pool não fechar);
-    - FLOW-24B-05, o que restou, para a 2.5b (`withLease`: um `leaseToken` com U+0000 lança `22021` em vez de devolver `lease_lost`. Trocar um token fora do formato UUID por `null` antes da consulta, testar pelos dois caminhos e ajustar a frase da nota técnica da 2.4b).
+    - FLOW-24B-05, o que restou, para a 2.5b (`withLease`: um `leaseToken` com U+0000 lança `22021` em vez de devolver `lease_lost`. Trocar um token fora do formato UUID por `null` antes da consulta, testar pelos dois caminhos e ajustar a frase da nota técnica da 2.4b);
+    - FLOW-25A-07 e FLOW-25A-08, na próxima mudança em `apps/worker/src/executor/executor.dist.test.ts` (07: no teste de 10 s reais, confirmar que a thread entrou no laço e contar os tiques desde esse aviso, emitido na primeira iteração. 08: fazer a espera pelo `ended` e a limpeza caberem no timeout de 30 s do Vitest);
+    - FLOW-25A-09, para a 2.5c (README do worker e nota técnica da 2.5a: os 128 MB limitam só a geração antiga do heap do V8; memória externa fica fora, e `--max-old-space-size` no processo pode mudar o valor efetivo).
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
     - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
@@ -1523,3 +1525,11 @@
 - **Último commit verde** `d636ce9`, o último commit de código provado.
 - **Próxima ação** O tech lead reproduz as provas num clone descartável, encaminha a correção à reinspeção e apresenta o resultado ao Rodrigo. Push, PR e integração continuam sem autorização.
 - **Estado** em andamento.
+
+### 2.5a — Reinspeção e preparo do PR (07/12/2026)
+
+- **Reinspeção** do GPT-6.2 Sol high em `4366126`, em sessão nova e só de leitura: **APPROVED**, com três achados baixos (FLOW-25A-07 a 09). O Rodrigo aprovou levá-los ao backlog, sem a rodada 2.
+- **Provas do tech lead** no clone limpo de `4366126`, todas com 0: install, `index`, `format:check`, `lint`, `typecheck`, `test` (855 aprovados e 2 pulados), `build`, `db:check`, `test:integration` (274 aprovados e 3 pulados), o autoteste da higiene, `history` e mais três execuções dos testes do executor. Os testes rodaram com `VITEST_MAX_WORKERS=2`, por pouca memória na máquina.
+- **Último commit verde:** `4366126`. Este registro só muda documentação.
+- **Próxima ação:** na próxima sessão, push da branch e abertura do PR, que o Rodrigo aprovou em 07/12/2026 para essa sessão. Depois, conferir o CI, que roda os testes do executor no Linux pela primeira vez, e pedir a autorização para integrar, em separado.
+- **Estado:** em andamento (falta publicar e integrar).
