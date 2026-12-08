@@ -17,3 +17,4 @@
 - [2.4a — Disparo transacional](2.4a-disparo-transacional.md)
 - [2.4b — Captura, lease e fencing](2.4b-captura-lease-e-fencing.md)
 - [2.5a — Executor em `worker_thread`](2.5a-executor-em-worker-thread.md)
+- [2.5b — Persistência de resultados](2.5b-persistencia-de-resultados.md)

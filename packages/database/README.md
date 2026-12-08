@@ -12,11 +12,11 @@ O schema fica num único arquivo, `src/schema/tables.ts`. Sete tabelas, todas co
 | `workflows`         | Workflow, com o rascunho (`draft_graph` e `draft_layout`) em `text`.   |
 | `workflow_versions` | Versão publicada, em `jsonb`, imutável (trigger).                      |
 | `executions`        | Execução de uma versão, com o input em `jsonb`.                        |
-| `execution_steps`   | Uma etapa por nó e execução.                                           |
+| `execution_steps`   | Uma etapa por nó e execução, com a saída ou o erro.                    |
 | `step_attempts`     | Tentativas de uma etapa (no máximo 4).                                 |
 | `jobs`              | Fila de jobs: um por etapa executada, no máximo um ativo por execução. |
 
-As decisões, as invariantes e as limitações estão na [nota técnica 2.3a](../../docs/technical/2.3a-schema-e-constraints.md); as da tabela `jobs` (migration `0003`), na [nota técnica 2.4a](../../docs/technical/2.4a-disparo-transacional.md); as do índice da captura (migration `0004`), na [nota técnica 2.4b](../../docs/technical/2.4b-captura-lease-e-fencing.md). A tabela canária da 1.4 foi removida pela migration `0001`; a `0000` continua no histórico.
+As decisões, as invariantes e as limitações estão na [nota técnica 2.3a](../../docs/technical/2.3a-schema-e-constraints.md); as da tabela `jobs` (migration `0003`), na [nota técnica 2.4a](../../docs/technical/2.4a-disparo-transacional.md); as do índice da captura (migration `0004`), na [nota técnica 2.4b](../../docs/technical/2.4b-captura-lease-e-fencing.md); as de `error_field` e `error_path` (migration `0005`), na [nota técnica 2.5b](../../docs/technical/2.5b-persistencia-de-resultados.md). A tabela canária da 1.4 foi removida pela migration `0001`; a `0000` continua no histórico.
 
 ## Banco local
 
@@ -98,7 +98,7 @@ Duas execuções simultâneas entram em fila: a segunda espera a primeira termin
 
 - `@flowops/database`: `createDatabase(url)` devolve `db`, `pool` e `close()`. Toda conexão do pool recebe, ao ser aberta, um listener de `error` silencioso: uma queda com a conexão emprestada não derruba o processo, e a consulta rejeita.
 - `@flowops/database/operations`: publicação, arquivamento, disparo e seed (abaixo).
-- `@flowops/database/queue`: captura e heartbeat da fila de jobs (abaixo).
+- `@flowops/database/queue`: captura, heartbeat e gravação do resultado da etapa (abaixo).
 - `@flowops/database/testing`: `startTestDatabase()` sobe um PostgreSQL descartável, publicado só em `127.0.0.1` e com senha aleatória, aplica as migrations e devolve `db`, `pool`, `connectionString`, `containerId` e `stop()`. Chame-o uma vez por arquivo de teste. Não funciona com Docker remoto.
 
 Os quatro caminhos apontam para `dist/`: rode `pnpm build` antes de importá-los de outro pacote.
@@ -124,25 +124,28 @@ O subcaminho `@flowops/database/operations` exporta as operações de banco do w
 - Cada operação pega a própria conexão do pool e a devolve sempre; depois de uma exceção, a conexão é descartada. O primeiro erro é o que chega a quem chamou, e um `COMMIT` que o banco transforma em `ROLLBACK` vira exceção, nunca sucesso.
 - Arquivar de novo é sucesso e devolve a data original. Não há operação para desarquivar.
 - O `triggerWorkflow` grava, numa transação só, a execução `queued` da versão publicada mais recente, uma etapa `queued` por nó e o job do gatilho (ENG-J02). As recusas seguem a ordem da ENG-P12: `workflow_not_found`, `workflow_archived`, `workflow_not_published`, `fault_injection_disabled` (com os `nodeIds`, na ordem do grafo), `input_too_large` e `input_invalid` (com os `errors`). O input é gravado sempre como valor JSON, inclusive o `null`.
-- A tabela `jobs` aceita no máximo um job `queued` ou `running` por execução: quem cria o sucessor (2.5) conclui o job atual antes, na mesma transação.
+- A tabela `jobs` aceita no máximo um job `queued` ou `running` por execução: o `recordStepResult`, que cria o sucessor, conclui o job atual antes, na mesma transação.
 
 `seedLocalData(db)` cria uma organização e um workflow fictícios, com os IDs fixos `SEED_ORGANIZATION_ID` e `SEED_WORKFLOW_ID`, e publica o G1 como versão 1. Rodar de novo, inclusive ao mesmo tempo, não duplica nada e não desfaz uma edição local do rascunho. Se a publicação for recusada (workflow do seed arquivado e sem versão), lança `ProjectError` e não grava nada. O comando que chama o seed é da 2.6b.
 
 ## Fila de jobs
 
-O subcaminho `@flowops/database/queue` exporta as operações do worker sobre a fila (ENG-J03 a J06, J13 e J14). As duas recebem o `db` do `createDatabase` e abrem a própria transação em `READ COMMITTED` explícito. A fila é global: um worker atende todas as organizações, e cada gravação filtra pela organização do job. As decisões estão na [nota técnica 2.4b](../../docs/technical/2.4b-captura-lease-e-fencing.md).
+O subcaminho `@flowops/database/queue` exporta as operações do worker sobre a fila (ENG-J03 a J11, J13, J14 e J17). As três recebem o `db` do `createDatabase` e abrem a própria transação em `READ COMMITTED` explícito. A fila é global: um worker atende todas as organizações, e cada gravação filtra pela organização do job. As decisões estão nas notas técnicas [2.4b](../../docs/technical/2.4b-captura-lease-e-fencing.md) e [2.5b](../../docs/technical/2.5b-persistencia-de-resultados.md).
 
-| Função       | Entrada, além do `db`           | Resultado                                                                                                               |
-| ------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `captureJob` | nenhuma                         | `{ kind: "captured", job }`, `{ kind: "exhausted", organizationId, jobId, executionId, nodeId }` ou `{ kind: "empty" }` |
-| `renewLease` | `lease`: `jobId` e `leaseToken` | `{ ok: true, lockedUntil }` ou `{ ok: false, code: "lease_lost" }`                                                      |
+| Função             | Entrada, além do `db`                              | Resultado                                                                                                                                                                                   |
+| ------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `captureJob`       | nenhuma                                            | `{ kind: "captured", job }`, `{ kind: "exhausted", organizationId, jobId, executionId, nodeId }` ou `{ kind: "empty" }`                                                                     |
+| `renewLease`       | `lease`: `jobId` e `leaseToken`                    | `{ ok: true, lockedUntil }` ou `{ ok: false, code: "lease_lost" }`                                                                                                                          |
+| `recordStepResult` | `lease`, `result` e `options` (`random`, opcional) | `{ ok: true, outcome: "advanced", nextNodeId }`, `{ ok: true, outcome: "completed" }`, `{ ok: true, outcome: "retry_scheduled", runAt }`, `{ ok: true, outcome: "failed" }` ou `lease_lost` |
 
 - A captura trava o primeiro job capturável com `FOR UPDATE SKIP LOCKED`, em ordem de `run_at, id` (índice `jobs_capture_idx`), e começa uma tentativa com um lease de 30 s. O `job` capturado tem `organizationId`, `jobId`, `executionId`, `stepId`, `nodeId`, `attempt`, `leaseToken` e `lockedUntil`. Guarde `jobId` e `leaseToken`: eles são o `lease` das gravações seguintes.
 - Se o lease da 4ª tentativa venceu, a própria captura aplica a falha terminal (`exhausted`), sem nova tentativa.
 - `lockedUntil` é texto, com os microssegundos do banco, e só informativo: quem decide se o lease vale é o banco.
 - O `renewLease` é o heartbeat: trava o job, lê o relógio num comando seguinte e só grava se o job estiver `running`, com o mesmo token e o prazo ainda no futuro. Senão, responde `lease_lost` e não grava nada; o worker abandona o resultado (ENG-J05).
-- Estado inconsistente (por exemplo, um grafo inválido gravado direto no banco) e falha do banco são exceção, e nada é gravado.
-- O `withLease`, por onde passa toda gravação em nome de um worker, e o `failStepTerminally` são internos ao pacote: a 2.5b os usa para a conclusão e a retentativa.
+- O `recordStepResult` grava o resultado da etapa sob o mesmo fencing. O `result` é o `ExecuteStepResult` do motor, `{ status: "failed", code: "step_timeout" }` ou `{ status: "failed", code: "step_internal_error" }`; ele é copiado na entrada, e alterá-lo depois não muda o que é gravado. Sucesso: conclui a tentativa, o job e a etapa, pula o ramo não escolhido de uma condição e cria o job do sucessor (`advanced`) ou termina a execução (`completed`). Falha com retentativa: o mesmo job volta à fila, com `runAt = ts + espera` do `decideRetry` (`retry_scheduled`). Falha sem retentativa ou na 4ª tentativa: etapa e execução `failed` (`failed`); o `transform_path_missing` grava o campo e o caminho em `error_field` e `error_path`. O `random` só existe para testes; o padrão é `Math.random`.
+- `canceled`, saída ausente, condição sem `result` booleano, sorteio fora de [0, 1), estado inconsistente (por exemplo, um grafo inválido gravado direto no banco) e falha do banco são exceção, e nada é gravado. Depois de uma queda durante o `COMMIT`, repetir a chamada é seguro: se a gravação valeu, a resposta é `lease_lost`.
+- Um `leaseToken` fora do formato UUID em minúsculas responde `lease_lost` sem ir ao banco.
+- O `withLease`, por onde passa toda gravação em nome de um worker, e o `failStepTerminally` são internos ao pacote.
 
 ## Testes de integração
 

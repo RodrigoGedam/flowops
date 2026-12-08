@@ -295,7 +295,6 @@
     - FLOW-15A-04 e 15 a 17 (banco);
     - FLOW-15B-12 a 16 (API);
     - FLOW-23B-OBS-IDLE-END (teste de `database.integration.test.ts`: conferir o retorno do `pg_terminate_backend`, dar prazo à espera pelo `end` e restaurar o mock mesmo se o pool não fechar);
-    - FLOW-24B-05, o que restou, para a 2.5b (`withLease`: um `leaseToken` com U+0000 lança `22021` em vez de devolver `lease_lost`. Trocar um token fora do formato UUID por `null` antes da consulta, testar pelos dois caminhos e ajustar a frase da nota técnica da 2.4b);
     - FLOW-25A-07 e FLOW-25A-08, na próxima mudança em `apps/worker/src/executor/executor.dist.test.ts` (07: no teste de 10 s reais, confirmar que a thread entrou no laço e contar os tiques desde esse aviso, emitido na primeira iteração. 08: fazer a espera pelo `ended` e a limpeza caberem no timeout de 30 s do Vitest);
     - FLOW-25A-09, para a 2.5c (README do worker e nota técnica da 2.5a: os 128 MB limitam só a geração antiga do heap do V8; memória externa fica fora, e `--max-old-space-size` no processo pode mudar o valor efetivo).
 - Ambiente (Windows):
@@ -1541,3 +1540,42 @@
 - **Integração**, aprovada pelo Rodrigo: fast-forward da `main` até `e232d95`, `history` e `index` com 0, e push. O PR #17 ficou merged, e a branch e o worktree foram removidos.
 - **Último commit verde:** `e232d95`.
 - **Estado:** concluído e validado.
+
+## 2.5b — Persistência de resultados
+
+- **Data** 08/12/2026.
+- **Fase / ID** Etapa 2 / 2.5b.
+- **Branch e commits** `etapa/2.5b-persistencia-de-resultados`, criada sobre a `main` em `cf205b5`. Os commits são `6298558` (token fora do formato e testes), `5a8cbde` (colunas, CHECKs, migration `0005`, `failStepTerminally` e testes) e `c15700d` (`recordStepResult`, exportações e testes), seguidos por este commit de documentação.
+- **Objetivo e aceite** Criar, em `packages/database/src/queue/`, a operação que grava, sob o fencing da 2.4b, todo resultado de uma etapa: sucesso, erro com retentativa e falha definitiva, sem ligar o executor ao banco. A [ordem aprovada](work-orders/2.5b.md) define os dezenove aceites.
+- **Alterações realizadas**
+    - `withLease`: um `leaseToken` fora do formato UUID em minúsculas vira `null` antes da consulta e dá `lease_lost` (resto do FLOW-24B-05); frase da nota 2.4b ajustada.
+    - `execution_steps.error_field` e `error_path`, com dois CHECKs (`is not distinct from`), na migration `0005`, gerada pelo `drizzle-kit`. O `failStepTerminally` grava os dois no `transform_path_missing`, e só nele.
+    - `recordStepResult(db, lease, result, options?)`: cópia síncrona do resultado; conclusão (tentativa, job, etapa, ramo não escolhido e sucessor ou fim da execução); retentativa no mesmo job, com `run_at = ts + espera`; falha definitiva pelo `failStepTerminally`. Leitura da versão e plano extraídos para `execution-plan.ts`, comum à falha terminal.
+    - `@flowops/database/queue` exporta `recordStepResult`, `StepResult`, `RecordStepResultOptions` e `RecordStepResultResult`.
+    - Testes: `record-result` (34), `record-result-atomicity` (3), lease (de 16 para 20), falha terminal (campo e caminho), 7 casos de CHECK e o ajuste do teste da `0003`. Fixtures `makeDue` e `stepErrorsOf`.
+    - README do pacote, nota técnica e índice.
+- **Arquivos relevantes** `packages/database/src/queue/` (`record-result.ts`, `execution-plan.ts`, `lease.ts`, `terminal-failure.ts`, `results.ts`, `index.ts` e testes), `packages/database/src/schema/tables.ts`, `packages/database/migrations/` (`0005`, snapshot e journal), `packages/database/src/schema-constraints.integration.test.ts`, `packages/database/src/migrate.integration.test.ts`, `packages/database/src/operations/integration-fixtures.ts`, `packages/database/README.md`, `docs/technical/2.4b-captura-lease-e-fencing.md`, `docs/technical/2.5b-persistencia-de-resultados.md`, `docs/technical/README.md` e este handoff.
+- **Decisões e ADRs** Sem ADR novo e sem dependência. Aplicam-se os ADRs 0002, 0005 e 0008. As decisões estão na [nota técnica](technical/2.5b-persistencia-de-resultados.md).
+- **Desvios da ordem**
+    - A frase da nota 2.4b entrou no commit do passo 1, junto com a correção que ela descreve, e não no de documentação.
+    - A cópia do resultado também confere o código contra a lista dos códigos de `StepResult` e exige `field` e `path` em texto no `transform_path_missing`; uma saída que o `JSON.stringify` não converte lança exceção com mensagem própria. Os três casos lançam antes do banco, como o `canceled`.
+    - O tudo ou nada ficou num arquivo próprio (`record-result-atomicity.integration.test.ts`), com banco próprio e um trigger por teste, removido num `finally`.
+    - O campo e o caminho são lidos por uma fixture nova (`stepErrorsOf`), para não mudar a forma do `stepsOf`, que os testes anteriores comparam.
+    - O teste da `0003` em `migrate.integration.test.ts` passou a comparar só as colunas que existiam na `0002`: com `row(s.*)`, as colunas da `0005` mudavam o texto.
+    - Testes além dos pedidos: saída ausente (além de `undefined`), condição sem a chave `result`, o JSON `null` como saída e o caso aceito com campo e caminho.
+    - Erro proposital 2 aplicado como inserção numa transação separada, depois do commit; o 1 também moveu a conclusão do job para antes do fim da execução no caminho sem sucessor. O 10 rodou duas vezes (depois do passo 1 e depois do passo 3). Detalhes na nota técnica.
+- **Documento técnico** [2.5b — Persistência de resultados](technical/2.5b-persistencia-de-resultados.md), listado em `docs/technical/README.md`.
+- **Worker e revisor** Claude Sonnet 5.5 high pedido (ordem); observado `claude-sonnet-5-5` com `CLAUDE_EFFORT=high` no ambiente da sessão. Inspetor previsto: GPT-6.2 Sol high, em sessão nova; ainda não executado.
+- **Comandos de validação e resultados reais**
+    - Antes de cada commit, `index`, `identity` e `message` saíram com 0; depois de cada commit, `history` saiu com 0. As mensagens foram escritas sem BOM. A formatação usou `bash scripts/format-check.sh --write -- <arquivos>`, `git add` de novo e `pnpm format:check` com 0.
+    - No worktree, antes dos commits: `lint`, `typecheck` e `build` com 0 em cada passo; `test` com 855 aprovados e 2 pulados; `db:check` com 0 no passo 2; `test:integration` completo no passo 2 (uma falha no teste da `0003`, corrigida antes do commit, e o arquivo de novo com 0); os 78 testes de `src/queue` com 0 no passo 3.
+    - Clone limpo (diretório temporário do sistema, com `cp .env.example .env`) de **`c15700d`**, o último commit de código, todos com 0: `pnpm install --frozen-lockfile`, `index`, `format:check`, `lint`, `typecheck`, `test` (855 aprovados e 2 pulados, 36 arquivos), `build`, `db:check`, `test:integration` (322 aprovados e 3 pulados, 17 arquivos; os 3 de link simbólico, que rodam no CI Linux), o autoteste da higiene, `history` e `db:migrate` duas vezes num banco vazio do projeto Compose `flowops-proof-2-5b`, com `down -v` no fim. Sem contêiner nem volume restante; o clone foi removido.
+    - Erros propositais, aplicados sem commit e desfeitos com edição (conferidos com `sha1sum` e `git status` limpo), todos com código 1: (1) sucessor antes de concluir o job → 17 testes, todos os que concluem uma etapa com sucessor; (2) sucessor fora da transação → tudo ou nada no `INSERT` do sucessor; (3) sem marcar o ramo não escolhido → G1 e G3 com `false` e tudo ou nada na conclusão da execução; (4) `run_at` com relógio novo → retentativas de 2, 4 e 8 s e espera de 1,6 s; (5) job novo na retentativa → as três da retentativa e tudo ou nada na volta da etapa; (6) erro sem retentativa repetido → os cinco códigos e a tentativa `abandoned` intacta; (7) `result` lido depois da trava → cópia na entrada; (8) sem gravar `error_field` → `transform_path_missing` no `recordStepResult` e três testes da falha terminal; (9) `=` no CHECK, com a `0005` ajustada → `error_field` sem código; (10) token malformado enviado ao banco → U+0000 pelo `renewLease`, pelo `withLease` e pelo `recordStepResult`. De 1 a 8 e o 10 na segunda rodada, sobre `c15700d`, com os 78 testes de `src/queue`; o 9 com `schema-constraints` e `schema-catalog`; o 10 na primeira rodada sobre `6298558`, com os 20 testes do lease.
+    - Não executados: `gh pr checks` e `pnpm audit`. Nada de push, PR ou merge.
+- **Último commit verde** `c15700d` é o último commit de código provado. O `worker_done` registra o hash do HEAD com a documentação e os resultados do clone limpo desse HEAD.
+- **Pendências, riscos e limitações**
+    - Inspeção independente e aprovação final do Rodrigo pendentes.
+    - Limitação: a migration `0005` falharia num banco com uma etapa `transform_path_missing` sem campo; nenhum banco do projeto tem esse dado.
+    - Para a 2.5c: gravar o resultado do executor pelo `recordStepResult` com o `lease` da captura; nunca passar `canceled`; tratar uma exceção da operação como defeito (o job fica para a recaptura), sem convertê-la em `step_internal_error`; depois de uma queda no `COMMIT`, repetir a chamada é seguro.
+- **Próxima ação recomendada** O tech lead reproduz as provas num clone descartável, encaminha o HEAD para a inspeção independente e apresenta o resultado ao Rodrigo.
+- **Estado** em andamento.
