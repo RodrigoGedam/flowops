@@ -1597,3 +1597,11 @@
 - **Último commit verde** `6edd93f`, o último commit de código provado.
 - **Próxima ação** O tech lead reproduz as provas num clone descartável, encaminha a correção à reinspeção e apresenta o resultado ao Rodrigo. Push, PR e integração continuam sem autorização.
 - **Estado** em andamento.
+
+### 2.5b — Reinspeção e preparo do PR (08/12/2026)
+
+- **Provas do tech lead** em `82322d4`, num clone limpo, todas com 0: install, `index`, `format:check`, `lint`, `typecheck`, `test` (855 aprovados e 2 pulados), `build`, `db:check`, `test:integration` (323 aprovados e 3 pulados), autoteste da higiene e `history`. Nenhuma mensagem de commit tem BOM. O `db:migrate` duas vezes num banco vazio foi feito em `55c4a97`; a rodada 1 não mudou as migrations.
+- **Reinspeção** do GPT-6.2 Sol high em `82322d4`, em sessão nova e só de leitura: **APPROVED**, sem achados. Os quatro anteriores estão resolvidos.
+- **Comentário corrigido pelo tech lead**, com aprovação do Rodrigo, neste commit: em `terminal-failure.ts`, a frase sobre o `never` dizia que o CHECK do banco recusaria a etapa. Sem o `never`, a função descartaria os campos indevidos e gravaria nulos. Só o comentário muda, depois da reinspeção.
+- **Push e PR** autorizados pelo Rodrigo. A integração depende do CI e de outra autorização.
+- **Estado** em andamento.

@@ -19,7 +19,7 @@ import { expectRows, query } from "./sql.js";
 // As outras variantes declaram `field?: never` e `path?: never`. Sem isso, o
 // TypeScript só recusaria os dois num literal escrito direto na chamada: um objeto
 // guardado antes numa variável passaria com campo e caminho num código que não os
-// admite, e o CHECK do banco só recusaria a etapa na gravação (FLOW-25B-02).
+// admite, e a função os descartaria sem aviso, gravando nulos (FLOW-25B-02).
 export type TerminalOutcome =
 	| {
 			attempt: "failed";
