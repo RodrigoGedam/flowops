@@ -12,9 +12,11 @@ import {
 	expireLease,
 	inBackground,
 	leaseBySql,
+	LETTERS_TOKEN,
 	lockJobRow,
 	queueSnapshot,
 	rollbackAndRelease,
+	setLeaseToken,
 	triggeredExecution,
 	untilLeaseExpires,
 	waiterOf,
@@ -249,19 +251,11 @@ describe("lease fencing", () => {
 			expect(await queueSnapshot(pool, executionId)).toEqual(before);
 		});
 
-		// Tokens fora do formato: U+0000 (que, enviado ao banco, lançaria 22021), um
-		// texto qualquer e o próprio token em maiúsculas, que é um UUID válido, mas não
-		// o texto que a captura devolve.
+		// Tokens fora do formato: U+0000 (que, enviado ao banco, lançaria 22021) e um
+		// texto qualquer.
 		it.each([
-			{ label: "U+0000", malformed: () => "fictitious\u0000token" },
-			{
-				label: "any text",
-				malformed: () => "fictitious-malformed-token",
-			},
-			{
-				label: "the token in upper case",
-				malformed: (token: string) => token.toUpperCase(),
-			},
+			{ label: "U+0000", malformed: "fictitious\u0000token" },
+			{ label: "any text", malformed: "fictitious-malformed-token" },
 		])(
 			"a malformed token ($label) answers lease_lost and writes nothing",
 			async ({ malformed }) => {
@@ -271,7 +265,7 @@ describe("lease fencing", () => {
 
 				const result = await attempt({
 					...lease,
-					leaseToken: malformed(lease.leaseToken),
+					leaseToken: malformed,
 				});
 
 				expect(result.result).toEqual(LEASE_LOST);
@@ -279,6 +273,33 @@ describe("lease fencing", () => {
 				expect(await queueSnapshot(pool, executionId)).toEqual(before);
 			},
 		);
+
+		// O token em maiúsculas é um UUID válido, mas não o texto que a captura
+		// devolve. O job recebe um token fixo com letras; depois da recusa, o mesmo
+		// token em minúsculas é aceito, o que prova que a recusa veio das maiúsculas, e
+		// não de um token diferente (FLOW-25B-04).
+		it("the token in upper case answers lease_lost and writes nothing, and the lower case one is accepted", async () => {
+			const { pool } = database;
+			const { executionId, jobId, lease } = await leasedJob();
+			await setLeaseToken(pool, jobId, LETTERS_TOKEN);
+			const before = await queueSnapshot(pool, executionId);
+
+			const upper = await attempt({
+				...lease,
+				leaseToken: LETTERS_TOKEN.toUpperCase(),
+			});
+
+			expect(upper.result).toEqual(LEASE_LOST);
+			expect(upper.calls).toEqual([]);
+			expect(await queueSnapshot(pool, executionId)).toEqual(before);
+
+			const lower = await attempt({
+				...lease,
+				leaseToken: LETTERS_TOKEN,
+			});
+
+			expect(lower.result).toMatchObject({ ok: true });
+		});
 
 		it("a malformed job ID is still an exception (22P02)", async () => {
 			const { lease } = await leasedJob();

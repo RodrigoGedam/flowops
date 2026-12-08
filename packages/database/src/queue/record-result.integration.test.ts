@@ -17,12 +17,14 @@ import {
 	G3,
 	inBackground,
 	jobsOf,
+	LETTERS_TOKEN,
 	lockJobRow,
 	makeDue,
 	postpone,
 	queueSnapshot,
 	readGraph,
 	rollbackAndRelease,
+	setLeaseToken,
 	stepErrorsOf,
 	stepsOf,
 	triggerAgain,
@@ -805,15 +807,8 @@ describe("recordStepResult", () => {
 		});
 
 		it.each([
-			{ label: "U+0000", malformed: () => "fictitious\u0000token" },
-			{
-				label: "any text",
-				malformed: () => "fictitious-malformed-token",
-			},
-			{
-				label: "the token in upper case",
-				malformed: (token: string) => token.toUpperCase(),
-			},
+			{ label: "U+0000", malformed: "fictitious\u0000token" },
+			{ label: "any text", malformed: "fictitious-malformed-token" },
 		])(
 			"a malformed token ($label) answers lease_lost and writes nothing",
 			async ({ malformed }) => {
@@ -825,16 +820,47 @@ describe("recordStepResult", () => {
 				expect(
 					await recordStepResult(
 						db,
-						{
-							jobId: job.jobId,
-							leaseToken: malformed(job.leaseToken),
-						},
+						{ jobId: job.jobId, leaseToken: malformed },
 						succeeded({}),
 					),
 				).toEqual(LEASE_LOST);
 				expect(await queueSnapshot(pool, executionId)).toEqual(before);
 			},
 		);
+
+		// Token fixo com letras gravado no job: a versão em maiúsculas é recusada, e a
+		// em minúsculas, aceita (FLOW-25B-04).
+		it("the token in upper case answers lease_lost and writes nothing, and the lower case one records", async () => {
+			const { pool, db } = database;
+			const { executionId } = await triggeredExecution(db, pool);
+			const job = await capture("t");
+			await setLeaseToken(pool, job.jobId, LETTERS_TOKEN);
+			const before = await queueSnapshot(pool, executionId);
+
+			expect(
+				await recordStepResult(
+					db,
+					{
+						jobId: job.jobId,
+						leaseToken: LETTERS_TOKEN.toUpperCase(),
+					},
+					succeeded({}),
+				),
+			).toEqual(LEASE_LOST);
+			expect(await queueSnapshot(pool, executionId)).toEqual(before);
+
+			expect(
+				await recordStepResult(
+					db,
+					{ jobId: job.jobId, leaseToken: LETTERS_TOKEN },
+					succeeded({}),
+				),
+			).toEqual({
+				ok: true,
+				outcome: "advanced",
+				nextNodeId: "is_priority",
+			});
+		});
 	});
 
 	describe("impossible inputs", () => {

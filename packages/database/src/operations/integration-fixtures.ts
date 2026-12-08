@@ -443,6 +443,24 @@ export async function postpone(pool: Pool, jobId: string): Promise<void> {
 	if (result.rowCount !== 1) throw new Error("fixture job was not postponed");
 }
 
+// Token de teste fixo, com letras de a a f em todos os grupos: a versão em maiúsculas
+// é sempre diferente dele. Um token sorteado pode, por acaso, não ter letras, e então
+// `toUpperCase()` não mudaria nada (FLOW-25B-04).
+export const LETTERS_TOKEN = "abcdef12-abcd-4ef0-abcd-ef0123abcdef";
+
+// Grava `token` como o lease do job `running`, sem mexer no prazo.
+export async function setLeaseToken(
+	pool: Pool,
+	jobId: string,
+	token: string,
+): Promise<void> {
+	const result = await pool.query(
+		"update jobs set lease_token = $2 where id = $1 and status = 'running'",
+		[jobId, token],
+	);
+	if (result.rowCount !== 1) throw new Error("fixture token was not set");
+}
+
 // Estado da fila de uma execução como texto, com os instantes em microssegundos: a
 // execução, as etapas, os jobs e as tentativas, em ordem estável. Compara o banco
 // antes e depois de uma operação que não deveria gravar nada.
