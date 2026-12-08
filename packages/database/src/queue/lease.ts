@@ -18,6 +18,21 @@ function leaseLost(): LeaseLost {
 	return { ok: false, code: "lease_lost" };
 }
 
+// Formato do token que a captura devolve: o texto de um `uuid` do PostgreSQL, sempre
+// em minúsculas.
+const LEASE_TOKEN_FORMAT =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// Um token fora desse formato não pode ser o de nenhum lease. Ele vira `null` antes de
+// ir ao banco: a comparação com `null` nunca confere, e o resultado é `lease_lost`.
+// Enviado como estava, um token com U+0000 faria o PostgreSQL lançar `22021` em vez
+// de responder `lease_lost` (FLOW-24B-05).
+function wellFormedToken(token: unknown): string | null {
+	return typeof token === "string" && LEASE_TOKEN_FORMAT.test(token)
+		? token
+		: null;
+}
+
 // Único caminho para gravar em nome de um worker: heartbeat, conclusão, retentativa
 // e falha passam por aqui (ENG-J06). Numa transação só:
 //
@@ -30,10 +45,11 @@ function leaseLost(): LeaseLost {
 // 3. Confere, no SQL, as três condições: `running`, o mesmo `lease_token` e
 //    `locked_until` estritamente maior que o relógio. O prazo sozinho não basta: depois
 //    que o lease de A vence, B recaptura o job e ganha um prazo novo e válido. É o
-//    token que diz que o lease é de B, e não de A. O token é comparado como texto: um
-//    valor que não é UUID simplesmente não confere e dá `lease_lost`. Convertido para
-//    `uuid`, ele faria o PostgreSQL lançar 22P02 com o valor recebido na mensagem, e
-//    nenhuma mensagem de erro pode trazer um token.
+//    token que diz que o lease é de B, e não de A. O token é comparado como texto, e
+//    um token fora do formato chega como `null` (wellFormedToken): ele não confere e
+//    dá `lease_lost`. Convertido para `uuid`, um valor que não é UUID faria o
+//    PostgreSQL lançar 22P02 com o valor recebido na mensagem, e nenhuma mensagem de
+//    erro pode trazer um token.
 // 4. Chama `run` na mesma transação, com o job e o relógio lido.
 //
 // O lease pode vencer enquanto `run` executa, e a gravação continua valendo: a
@@ -51,7 +67,8 @@ export async function withLease<T>(
 	lease: Lease,
 	run: (tx: Transaction, job: LeasedJob, ts: string) => Promise<T>,
 ): Promise<{ ok: true; value: T } | LeaseLost> {
-	const { jobId, leaseToken } = lease;
+	const jobId = lease.jobId;
+	const leaseToken = wellFormedToken(lease.leaseToken);
 	return inReadCommitted(db, async (tx) => {
 		const locked = await query(
 			tx,

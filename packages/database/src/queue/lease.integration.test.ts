@@ -249,20 +249,36 @@ describe("lease fencing", () => {
 			expect(await queueSnapshot(pool, executionId)).toEqual(before);
 		});
 
-		it("a malformed token answers lease_lost, without an error that carries it", async () => {
-			const { pool } = database;
-			const { executionId, lease } = await leasedJob();
-			const before = await queueSnapshot(pool, executionId);
+		// Tokens fora do formato: U+0000 (que, enviado ao banco, lançaria 22021), um
+		// texto qualquer e o próprio token em maiúsculas, que é um UUID válido, mas não
+		// o texto que a captura devolve.
+		it.each([
+			{ label: "U+0000", malformed: () => "fictitious\u0000token" },
+			{
+				label: "any text",
+				malformed: () => "fictitious-malformed-token",
+			},
+			{
+				label: "the token in upper case",
+				malformed: (token: string) => token.toUpperCase(),
+			},
+		])(
+			"a malformed token ($label) answers lease_lost and writes nothing",
+			async ({ malformed }) => {
+				const { pool } = database;
+				const { executionId, lease } = await leasedJob();
+				const before = await queueSnapshot(pool, executionId);
 
-			const malformed = await attempt({
-				...lease,
-				leaseToken: "fictitious-malformed-token",
-			});
+				const result = await attempt({
+					...lease,
+					leaseToken: malformed(lease.leaseToken),
+				});
 
-			expect(malformed.result).toEqual(LEASE_LOST);
-			expect(malformed.calls).toEqual([]);
-			expect(await queueSnapshot(pool, executionId)).toEqual(before);
-		});
+				expect(result.result).toEqual(LEASE_LOST);
+				expect(result.calls).toEqual([]);
+				expect(await queueSnapshot(pool, executionId)).toEqual(before);
+			},
+		);
 
 		it("a malformed job ID is still an exception (22P02)", async () => {
 			const { lease } = await leasedJob();
