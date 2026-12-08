@@ -60,14 +60,10 @@ const succeeded = (output: JsonValue): StepResult => ({
 	output,
 });
 
+// Os códigos sem retentativa que não dependem da configuração do nó. O
+// `transform_path_missing` tem teste próprio, numa etapa `transform` (FLOW-25B-03).
 const NON_RETRYABLE: StepResult[] = [
 	{ status: "failed", code: "fault_injection_disabled" },
-	{
-		status: "failed",
-		code: "transform_path_missing",
-		field: "orderId",
-		path: "order.id",
-	},
 	{ status: "failed", code: "output_too_large" },
 	{ status: "failed", code: "output_unicode_invalid" },
 	{ status: "failed", code: "output_too_deep" },
@@ -636,13 +632,12 @@ describe("recordStepResult", () => {
 					node_id: "t",
 					output: null,
 				});
-				// Campo e caminho só no `transform_path_missing`.
-				const missing = code === "transform_path_missing";
+				// Campo e caminho ficam nulos fora do `transform_path_missing`.
 				expect(await stepErrorsOf(pool, executionId)).toContainEqual({
 					node_id: "t",
 					error_code: code,
-					error_field: missing ? "orderId" : null,
-					error_path: missing ? "order.id" : null,
+					error_field: null,
+					error_path: null,
 				});
 				expect(await executionStateOf(pool, executionId)).toMatchObject(
 					{ status: "failed" },
@@ -650,6 +645,66 @@ describe("recordStepResult", () => {
 				expect(await finishedWithAttempt(executionId, "t")).toBe(true);
 			},
 		);
+
+		// O `summary` do G3 é uma etapa `transform` da versão fixada; `ref` ←
+		// `$steps.high.orderId` está na configuração dele. O par é diferente do usado no
+		// teste do failStepTerminally (FLOW-25B-03).
+		it("fails on the first attempt with transform_path_missing and stores the field and path", async () => {
+			const { pool, db } = database;
+			const { executionId } = await triggeredExecution(db, pool, G3);
+			await run("t", succeeded({}));
+			await run("c", succeeded({ result: true }));
+			await run("high", succeeded({ orderId: "A-1" }));
+
+			expect(
+				await run("summary", {
+					status: "failed",
+					code: "transform_path_missing",
+					field: "ref",
+					path: "$steps.high.orderId",
+				}),
+			).toEqual({ ok: true, outcome: "failed" });
+			await expectS15(executionId);
+
+			expect(
+				(await attemptsOf(pool, executionId)).filter(
+					(a) => a.node_id === "summary",
+				),
+			).toEqual([
+				expect.objectContaining({
+					number: 1,
+					status: "failed",
+					error_code: "transform_path_missing",
+				}),
+			]);
+			expect(await outputsOf(executionId)).toContainEqual({
+				node_id: "summary",
+				output: null,
+			});
+			const none = {
+				error_code: null,
+				error_field: null,
+				error_path: null,
+			};
+			expect(await stepErrorsOf(pool, executionId)).toEqual([
+				{ node_id: "c", ...none },
+				{ node_id: "high", ...none },
+				{ node_id: "normal", ...none },
+				{
+					node_id: "summary",
+					error_code: "transform_path_missing",
+					error_field: "ref",
+					error_path: "$steps.high.orderId",
+				},
+				{ node_id: "t", ...none },
+			]);
+			expect(await executionStateOf(pool, executionId)).toMatchObject({
+				status: "failed",
+			});
+			expect(await finishedWithAttempt(executionId, "summary")).toBe(
+				true,
+			);
+		});
 
 		it("keeps an abandoned 1st attempt when the 2nd fails without retry", async () => {
 			const { pool, db } = database;

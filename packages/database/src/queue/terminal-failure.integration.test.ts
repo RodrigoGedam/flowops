@@ -175,36 +175,39 @@ describe("terminal failure", () => {
 		});
 	});
 
-	it("fails a leaf with no descendants", async () => {
+	// A folha é o `summary` do G3. O campo e o caminho são os da configuração dele
+	// (`matched` ← `$steps.c.result`), diferentes dos do teste do recordStepResult,
+	// para que um valor fixo gravado no lugar do recebido reprove (FLOW-25B-03).
+	it("fails a leaf with no descendants and stores its field and path", async () => {
 		const { pool } = database;
-		const { executionId } = await triggeredExecution(database.db, pool);
-		const jobId = await advanceExecution(
-			pool,
-			executionId,
-			"set_priority",
-			{
-				succeeded: [
-					{ nodeId: "t", output: "{}" },
-					{ nodeId: "is_priority", output: '{"result": true}' },
-				],
-			},
-		);
+		const { executionId } = await triggeredExecution(database.db, pool, G3);
+		const jobId = await advanceExecution(pool, executionId, "summary", {
+			succeeded: [
+				{ nodeId: "t", output: "{}" },
+				{ nodeId: "c", output: '{"result": true}' },
+				{ nodeId: "high", output: '{"orderId": "A-1"}' },
+			],
+			skipped: [{ nodeId: "normal", reason: "branch_not_taken" }],
+		});
 		const lease = await leaseBySql(pool, jobId);
 
 		await failUnderLease(lease, {
 			attempt: "failed",
 			errorCode: "transform_path_missing",
-			field: "orderId",
-			path: "order.id",
+			field: "matched",
+			path: "$steps.c.result",
 		});
 
 		expect(await stepsOf(pool, executionId)).toEqual([
+			expect.objectContaining({ node_id: "c", status: "succeeded" }),
+			expect.objectContaining({ node_id: "high", status: "succeeded" }),
 			expect.objectContaining({
-				node_id: "is_priority",
-				status: "succeeded",
+				node_id: "normal",
+				status: "skipped",
+				skip_reason: "branch_not_taken",
 			}),
 			{
-				node_id: "set_priority",
+				node_id: "summary",
 				status: "failed",
 				skip_reason: null,
 				error_code: "transform_path_missing",
@@ -212,25 +215,18 @@ describe("terminal failure", () => {
 			expect.objectContaining({ node_id: "t", status: "succeeded" }),
 		]);
 		// O campo e o caminho do ENG-T04 ficam só na etapa que falhou.
+		const none = { error_code: null, error_field: null, error_path: null };
 		expect(await stepErrorsOf(pool, executionId)).toEqual([
+			{ node_id: "c", ...none },
+			{ node_id: "high", ...none },
+			{ node_id: "normal", ...none },
 			{
-				node_id: "is_priority",
-				error_code: null,
-				error_field: null,
-				error_path: null,
-			},
-			{
-				node_id: "set_priority",
+				node_id: "summary",
 				error_code: "transform_path_missing",
-				error_field: "orderId",
-				error_path: "order.id",
+				error_field: "matched",
+				error_path: "$steps.c.result",
 			},
-			{
-				node_id: "t",
-				error_code: null,
-				error_field: null,
-				error_path: null,
-			},
+			{ node_id: "t", ...none },
 		]);
 		expect(await executionStateOf(pool, executionId)).toMatchObject({
 			status: "failed",
