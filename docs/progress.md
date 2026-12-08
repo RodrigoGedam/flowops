@@ -257,22 +257,23 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (07/12/2026, após a 2.4b)
+## Próxima sessão — ponto de retomada (08/12/2026, após a 2.5a)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b, 2.3a, 2.3b, 2.4a e 2.4b estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b, 2.3a, 2.3b, 2.4a, 2.4b e 2.5a estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
 - **Roteamento original retomado em 06/12/2026**, com o reset da cota do Codex. O roteamento só com o Claude terminou.
     - O Codex revisa as ordens pelo runner `review`.
-    - Cada subetapa segue o roteamento do backlog. Na 2.5a, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
+    - Cada subetapa segue o roteamento do backlog. Na 2.5b, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
 - O `packages/workflow-engine` deixou de ser exclusivo do Codex depois da 2.2b.
-- Próxima ação: o tech lead levanta as decisões da **2.5a — Executor em `worker_thread`** com o Rodrigo e escreve a ordem.
-- Avisos da 2.3a à 2.4b para as próximas ordens:
+- Próxima ação: o tech lead levanta as decisões da **2.5b — Persistência de resultados** com o Rodrigo e escreve a ordem.
+- Avisos da 2.3a à 2.5a para as próximas ordens:
     - o input JSON `null` é diferente do `NULL` do SQL. A 2.4a (disparo) já o preserva; a 3.4b (reprocessamento) precisa preservá-lo e testá-lo;
     - os testes não limpam o banco com `TRUNCATE`; usam rollback ou um banco novo;
     - operações com transação usam o `inReadCommitted` (`packages/database/src/operations/workflow-lock.ts`), e não o `db.transaction` do Drizzle 0.45.4, que não devolve a conexão ao pool se o `BEGIN` falhar;
     - toda gravação de versão passa pelas operações da 2.3b, porque o número depende da trava do workflow;
     - a 2.5b conclui o job atual antes de inserir o sucessor, na mesma transação, ou o índice parcial `jobs_active_execution_idx` recusa a inserção;
     - a 2.5b grava a conclusão e a retentativa dentro do `withLease`, usa o `failStepTerminally` na falha sem retentativa e na 4ª tentativa, e resolve o que restou do FLOW-24B-05;
-    - a 2.5c guarda `jobId` e `leaseToken` da captura e abandona o resultado quando o heartbeat responde `lease_lost`;
+    - a 2.5c guarda `jobId` e `leaseToken` da captura e abandona o resultado, com `cancel()`, quando o heartbeat responde `lease_lost`. Lê a flag e decide `faultInjectionEnabled` antes do `startStep`, e espera o `ended` para liberar a vaga de concorrência e para encerrar o processo;
+    - o resultado `canceled` do executor (2.5a) nunca é gravado;
     - a 2.6a registra só o `safeErrorCode` de uma falha do banco, valida o formato UUID dos IDs antes de chamar as operações e traduz as recusas para 404, 409, 413 e 422.
 - API atual do motor:
     - `readJson` e `readJsonBytes` (2.1a);
@@ -300,7 +301,7 @@
 - Ambiente (Windows):
     - use o pnpm standalone (`/c/Users/Rodrigo/AppData/Local/pnpm/bin`);
     - o Docker Desktop precisa estar aberto. Use projetos Compose isolados (`-p`), e só eles podem receber `down -v`;
-    - a memória é curta: rode as provas em primeiro plano;
+    - a memória é curta: confira a memória livre e rode as provas em primeiro plano, uma por vez, com `VITEST_MAX_WORKERS=2`;
     - um clone sob `node_modules` gera caminhos longos demais para apagar; remova com `rd /s /q \\?\<caminho>`.
 - Integração: fast-forward local e push autorizado, nunca o botão de merge do GitHub. A branch remota é apagada depois da integração.
 - Limites: no máximo 2 rodadas de correção por worker; uma rodada extra só por decisão do Rodrigo. Nas rodadas finais, o escopo fica fechado: um achado novo só reabre a correção se for alto.
@@ -1533,3 +1534,10 @@
 - **Último commit verde:** `4366126`. Este registro só muda documentação.
 - **Próxima ação:** na próxima sessão, push da branch e abertura do PR, que o Rodrigo aprovou em 07/12/2026 para essa sessão. Depois, conferir o CI, que roda os testes do executor no Linux pela primeira vez, e pedir a autorização para integrar, em separado.
 - **Estado:** em andamento (falta publicar e integrar).
+
+### 2.5a — Integração (08/12/2026)
+
+- **Publicação**, autorizada pelo Rodrigo: PR [#17](https://github.com/RodrigoGedam/flowops/pull/17), com `verify` e `integration` passando em `e232d95`. No CI Linux, o `test` teve 857 aprovados e nenhum pulado, com os 44 do executor.
+- **Integração**, aprovada pelo Rodrigo: fast-forward da `main` até `e232d95`, `history` e `index` com 0, e push. O PR #17 ficou merged, e a branch e o worktree foram removidos.
+- **Último commit verde:** `e232d95`.
+- **Estado:** concluído e validado.
