@@ -333,10 +333,14 @@ describe("applyMigrations", () => {
 					[org, execution, node],
 				);
 		}
+		// Só as colunas que existiam na 0002: as migrations seguintes podem acrescentar
+		// outras (a 0005, da 2.5b, acrescenta `error_field` e `error_path`).
 		const steps = async () =>
 			(
 				await pool.query<{ row: string }>(
-					"select row(s.*)::text as row from execution_steps s order by id",
+					`select row(s.id, s.created_at, s.organization_id, s.execution_id,
+						s.node_id, s.status, s.skip_reason, s.output, s.error_code)::text as row
+					from execution_steps s order by id`,
 				)
 			).rows.map((row) => row.row);
 		const before = await steps();

@@ -598,6 +598,27 @@ export async function stepsOf(
 	return result.rows;
 }
 
+export type StepErrorRow = {
+	node_id: string;
+	error_code: string | null;
+	error_field: string | null;
+	error_path: string | null;
+};
+
+// Código, campo e caminho do erro de cada etapa (2.5b). Fica fora do `stepsOf` para
+// não mudar a forma que os testes anteriores comparam.
+export async function stepErrorsOf(
+	pool: Pool,
+	executionId: string,
+): Promise<StepErrorRow[]> {
+	const result = await pool.query<StepErrorRow>(
+		`select node_id, error_code, error_field, error_path from execution_steps
+		where execution_id = $1 order by node_id`,
+		[executionId],
+	);
+	return result.rows;
+}
+
 export type AttemptRow = {
 	node_id: string;
 	number: number;

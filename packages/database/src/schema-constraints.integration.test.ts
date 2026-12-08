@@ -775,6 +775,52 @@ describe("schema constraints", () => {
 			values: { status: "failed", error_code: "FaultInjected" },
 			refused: check("execution_steps_error_code_check"),
 		},
+		// execution_steps.error_field e error_path (ENG-T04, 2.5b)
+		{
+			label: "transform_path_missing with error_field and error_path",
+			table: "execution_steps",
+			values: {
+				status: "failed",
+				error_code: "transform_path_missing",
+				error_field: "orderId",
+				error_path: "order.id",
+			},
+		},
+		...(
+			[
+				["error_field", "error_path"],
+				["error_path", "error_field"],
+			] as const
+		).flatMap(([column, other]): Case[] => [
+			{
+				label: `transform_path_missing without ${column}`,
+				table: "execution_steps",
+				values: {
+					status: "failed",
+					error_code: "transform_path_missing",
+					[other]: "fictitious",
+				},
+				refused: check(`execution_steps_${column}_check`),
+			},
+			{
+				label: `another error_code with ${column}`,
+				table: "execution_steps",
+				values: {
+					status: "failed",
+					error_code: "fault_injected",
+					[column]: "fictitious",
+				},
+				refused: check(`execution_steps_${column}_check`),
+			},
+			// Sem código: com `=` no lugar de `is not distinct from`, o CHECK daria nulo,
+			// e o PostgreSQL aceitaria a linha.
+			{
+				label: `${column} without an error_code`,
+				table: "execution_steps",
+				values: { [column]: "fictitious" },
+				refused: check(`execution_steps_${column}_check`),
+			},
+		]),
 		// step_attempts.number (J11)
 		...[1, 2, 3, 4].map((number): Case => ({
 			label: `attempt number ${number}`,

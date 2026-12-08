@@ -1,4 +1,4 @@
-// Schema real do MVP (subetapas 2.3a e 2.4a): sete tabelas, com as invariantes garantidas
+// Schema real do MVP (subetapas 2.3a, 2.4a e 2.5b): sete tabelas, com as invariantes garantidas
 // pelo próprio banco. Fica num arquivo só, para o drizzle-kit e o db:check não
 // precisarem resolver imports entre arquivos do schema.
 //
@@ -217,6 +217,11 @@ export const executionSteps = pgTable(
 		skipReason: text("skip_reason"),
 		output: jsonb("output"),
 		errorCode: text("error_code"),
+		// Campo e caminho de um `transform_path_missing` (ENG-T04, 2.5b). Vêm da
+		// configuração do grafo, nunca do input. Não há colunas iguais nas tentativas:
+		// esse erro nunca tem retentativa, então a tentativa que falhou é sempre a última.
+		errorField: text("error_field"),
+		errorPath: text("error_path"),
 	},
 	(table) => [
 		// Apagar a execução (retenção, ENG-R06) apaga as etapas.
@@ -276,6 +281,18 @@ export const executionSteps = pgTable(
 			"execution_steps_error_code_state_check",
 			sql`(${table.errorCode} is not null) = (${table.status} = 'failed')`,
 		),
+		// Campo e caminho existem exatamente quando o código é `transform_path_missing`.
+		// A comparação usa `is not distinct from`, e não `=`: com `error_code` nulo, o
+		// `=` daria nulo, o CHECK inteiro ficaria nulo, e o PostgreSQL aceita a linha
+		// quando o CHECK é nulo. Uma etapa sem código e com campo passaria.
+		check(
+			"execution_steps_error_field_check",
+			sql`(${table.errorField} is not null) = (${table.errorCode} is not distinct from 'transform_path_missing')`,
+		),
+		check(
+			"execution_steps_error_path_check",
+			sql`(${table.errorPath} is not null) = (${table.errorCode} is not distinct from 'transform_path_missing')`,
+		),
 	],
 );
 
@@ -322,9 +339,9 @@ export const jobs = pgTable(
 			table.nodeId,
 		),
 		// No máximo um job ativo por execução (ENG-S15). O MVP executa uma etapa de
-		// cada vez: a 2.5 precisa concluir o job atual antes de inserir o sucessor,
-		// na mesma transação, ou este índice recusa a inserção. Ramos paralelos, se um
-		// dia existirem, exigem remover este índice.
+		// cada vez: a conclusão (queue/record-result.ts) termina o job atual antes de
+		// inserir o sucessor, na mesma transação, ou este índice recusaria a inserção.
+		// Ramos paralelos, se um dia existirem, exigem remover este índice.
 		uniqueIndex("jobs_active_execution_idx")
 			.on(table.executionId)
 			.where(sql`${table.status} in ('queued', 'running')`),

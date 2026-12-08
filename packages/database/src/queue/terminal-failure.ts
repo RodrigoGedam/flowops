@@ -11,13 +11,24 @@ import { expectRows, query, single } from "./sql.js";
 
 // Como termina a tentativa atual:
 // - `failed`: a etapa falhou com um erro do motor, sem retentativa ou na 4ª tentativa.
-//   O `step_attempts_exhausted` fica de fora: ele só existe no caso abaixo;
+//   O `step_attempts_exhausted` fica de fora: ele só existe no caso abaixo. O
+//   `transform_path_missing` leva o campo e o caminho da configuração (ENG-T04), e só
+//   ele: o tipo recusa `field` e `path` com outro código, e o código sem eles;
 // - `abandoned`: a 4ª tentativa perdeu o lease (ENG-J14). A tentativa fica com
 //   `lease_expired`, e a etapa com `step_attempts_exhausted`.
 export type TerminalOutcome =
 	| {
 			attempt: "failed";
-			errorCode: Exclude<StepFailureCode, "step_attempts_exhausted">;
+			errorCode: Exclude<
+				StepFailureCode,
+				"step_attempts_exhausted" | "transform_path_missing"
+			>;
+	  }
+	| {
+			attempt: "failed";
+			errorCode: "transform_path_missing";
+			field: string;
+			path: string;
 	  }
 	| { attempt: "abandoned" };
 
@@ -51,6 +62,12 @@ export async function failStepTerminally(
 		outcome.attempt === "failed"
 			? outcome.errorCode
 			: "step_attempts_exhausted";
+	// Nulos fora do `transform_path_missing`, como os CHECKs da etapa exigem.
+	const missing =
+		outcome.attempt === "failed" &&
+		outcome.errorCode === "transform_path_missing"
+			? { field: outcome.field, path: outcome.path }
+			: { field: null, path: null };
 
 	// 1. A tentativa em andamento, a de número `attempt_count`.
 	const attempt = await query(
@@ -82,13 +99,21 @@ export async function failStepTerminally(
 	);
 	expectRows(failedJob.rowCount, 1, "falha do job");
 
-	// 3. A etapa.
+	// 3. A etapa, com o campo e o caminho quando o código é `transform_path_missing`.
 	const step = await query(
 		tx,
-		`update execution_steps set status = 'failed', error_code = $4
+		`update execution_steps
+		set status = 'failed', error_code = $4, error_field = $5, error_path = $6
 		where organization_id = $1 and execution_id = $2 and node_id = $3
 			and status = 'running'`,
-		[organizationId, executionId, nodeId, stepCode],
+		[
+			organizationId,
+			executionId,
+			nodeId,
+			stepCode,
+			missing.field,
+			missing.path,
+		],
 	);
 	expectRows(step.rowCount, 1, "falha da etapa");
 

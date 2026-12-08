@@ -1,5 +1,5 @@
 // Prova a falha terminal (ENG-S08, S10, S12, J11 e S15) dentro do withLease, como a
-// 2.5b vai chamá-la. O lease é montado por SQL (leaseBySql), e o caso J14 pela
+// 2.5b a chama. O lease é montado por SQL (leaseBySql), e o caso J14 pela
 // captura está em capture.integration.test.ts.
 //
 // A fila é global: cada teste começa sem execuções, e o banco é só deste arquivo.
@@ -14,6 +14,7 @@ import {
 	leaseBySql,
 	queueSnapshot,
 	readGraph,
+	stepErrorsOf,
 	stepsOf,
 	triggerAgain,
 	triggeredExecution,
@@ -125,6 +126,13 @@ describe("terminal failure", () => {
 			steps: 0,
 			jobs: 0,
 		});
+		// Outro código deixa o campo e o caminho nulos.
+		expect(await stepErrorsOf(pool, executionId)).toContainEqual({
+			node_id: "t",
+			error_code: "output_too_large",
+			error_field: null,
+			error_path: null,
+		});
 		// Tentativa e execução terminam no mesmo instante, o relógio da transação.
 		const execution = await executionStateOf(pool, executionId);
 		expect(execution.status).toBe("failed");
@@ -186,6 +194,8 @@ describe("terminal failure", () => {
 		await failUnderLease(lease, {
 			attempt: "failed",
 			errorCode: "transform_path_missing",
+			field: "orderId",
+			path: "order.id",
 		});
 
 		expect(await stepsOf(pool, executionId)).toEqual([
@@ -200,6 +210,27 @@ describe("terminal failure", () => {
 				error_code: "transform_path_missing",
 			},
 			expect.objectContaining({ node_id: "t", status: "succeeded" }),
+		]);
+		// O campo e o caminho do ENG-T04 ficam só na etapa que falhou.
+		expect(await stepErrorsOf(pool, executionId)).toEqual([
+			{
+				node_id: "is_priority",
+				error_code: null,
+				error_field: null,
+				error_path: null,
+			},
+			{
+				node_id: "set_priority",
+				error_code: "transform_path_missing",
+				error_field: "orderId",
+				error_path: "order.id",
+			},
+			{
+				node_id: "t",
+				error_code: null,
+				error_field: null,
+				error_path: null,
+			},
 		]);
 		expect(await executionStateOf(pool, executionId)).toMatchObject({
 			status: "failed",
@@ -225,6 +256,8 @@ describe("terminal failure", () => {
 		await failUnderLease(lease, {
 			attempt: "failed",
 			errorCode: "transform_path_missing",
+			field: "orderId",
+			path: "order.id",
 		});
 
 		expect(await stepsOf(pool, executionId)).toEqual([
@@ -273,6 +306,8 @@ describe("terminal failure", () => {
 			failUnderLease(lease, {
 				attempt: "failed",
 				errorCode: "transform_path_missing",
+				field: "orderId",
+				path: "order.id",
 			}),
 		).rejects.toThrow("falha da execução");
 		expect(await queueSnapshot(pool, executionId)).toEqual(before);

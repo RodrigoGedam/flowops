@@ -1,0 +1,4 @@
+ALTER TABLE "execution_steps" ADD COLUMN "error_field" text;--> statement-breakpoint
+ALTER TABLE "execution_steps" ADD COLUMN "error_path" text;--> statement-breakpoint
+ALTER TABLE "execution_steps" ADD CONSTRAINT "execution_steps_error_field_check" CHECK (("execution_steps"."error_field" is not null) = ("execution_steps"."error_code" is not distinct from 'transform_path_missing'));--> statement-breakpoint
+ALTER TABLE "execution_steps" ADD CONSTRAINT "execution_steps_error_path_check" CHECK (("execution_steps"."error_path" is not null) = ("execution_steps"."error_code" is not distinct from 'transform_path_missing'));
