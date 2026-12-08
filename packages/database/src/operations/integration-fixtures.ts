@@ -418,6 +418,18 @@ export async function expireLease(pool: Pool, jobId: string): Promise<void> {
 	if (result.rowCount !== 1) throw new Error("fixture lease did not expire");
 }
 
+// Vence o `run_at` de um job `queued` sem esperar a retentativa (2.5b): ele passa a 1 s
+// atrás do relógio do banco.
+export async function makeDue(pool: Pool, jobId: string): Promise<void> {
+	const result = await pool.query(
+		`update jobs set run_at = clock_timestamp() - interval '1 second'
+		where id = $1 and status = 'queued'`,
+		[jobId],
+	);
+	if (result.rowCount !== 1)
+		throw new Error("fixture job did not become due");
+}
+
 // Estado da fila de uma execução como texto, com os instantes em microssegundos: a
 // execução, as etapas, os jobs e as tentativas, em ordem estável. Compara o banco
 // antes e depois de uma operação que não deveria gravar nada.

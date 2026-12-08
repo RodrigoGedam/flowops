@@ -1,13 +1,12 @@
 // Falha terminal de uma etapa (ENG-S08, S10, S12, J11 e J14).
 import {
-	createExecutionPlan,
 	planTerminalFailure,
 	type StepFailureCode,
-	type StructuralGraph,
 } from "@flowops/workflow-engine";
 import type { Transaction } from "../operations/workflow-lock.js";
+import { readExecutionPlan } from "./execution-plan.js";
 import type { LeasedJob } from "./results.js";
-import { expectRows, query, single } from "./sql.js";
+import { expectRows, query } from "./sql.js";
 
 // Como termina a tentativa atual:
 // - `failed`: a etapa falhou com um erro do motor, sem retentativa ou na 4ª tentativa.
@@ -117,26 +116,9 @@ export async function failStepTerminally(
 	);
 	expectRows(step.rowCount, 1, "falha da etapa");
 
-	// 4. Os descendentes. O plano vem do grafo da versão que a execução fixou, e não do
-	// rascunho nem da última versão. A versão é imutável (trigger da 0002) e foi
-	// validada na publicação; o plano só confere a topologia e lança exceção se ela
-	// estiver errada (limitação aceita: veja a nota técnica da 2.4b).
-	const version = single(
-		await query<{ graph: StructuralGraph }>(
-			tx,
-			`select v.graph
-			from executions e
-			join workflow_versions v on v.organization_id = e.organization_id
-				and v.workflow_id = e.workflow_id and v.id = e.version_id
-			where e.organization_id = $1 and e.id = $2`,
-			[organizationId, executionId],
-		),
-		"leitura da versão",
-	);
-	const plan = planTerminalFailure(
-		createExecutionPlan(version.graph),
-		nodeId,
-	);
+	// 4. Os descendentes, conforme o plano da versão fixada pela execução
+	// (execution-plan.ts).
+	const plan = planTerminalFailure(await readExecutionPlan(tx, job), nodeId);
 	// Todo descendente de uma etapa em andamento ainda está `queued`: nenhum chegou a
 	// rodar. Um número diferente do plano é estado inconsistente.
 	const skipped = await query(

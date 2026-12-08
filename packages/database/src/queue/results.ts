@@ -1,5 +1,6 @@
 // Entradas e resultados das operações da fila. Uma recusa esperada (lease perdido,
 // fila vazia) volta como valor; estado inconsistente e falha do banco são exceção.
+import type { ExecuteStepResult } from "@flowops/workflow-engine";
 
 // O que o worker guarda da captura para gravar depois em nome do job (ENG-J06).
 export type Lease = { jobId: string; leaseToken: string };
@@ -44,3 +45,30 @@ export type CaptureJobResult =
 			executionId: string;
 			nodeId: string;
 	  };
+
+// O resultado de uma etapa, como o worker o entrega para gravar (2.5b): o que o motor
+// devolveu, ou uma das duas falhas que só o loop do worker conhece, o prazo de 10 s
+// (ENG-J12) e uma exceção inesperada na thread. O `canceled` do executor não entra:
+// ninguém grava `canceled` no MVP.
+export type StepResult =
+	| ExecuteStepResult
+	| { status: "failed"; code: "step_timeout" }
+	| { status: "failed"; code: "step_internal_error" };
+
+export type RecordStepResultOptions = {
+	// Fonte do sorteio da espera da retentativa (ENG-J10), em [0, 1). Padrão:
+	// `Math.random`. Os testes a fixam para conferir a espera exata.
+	random?: () => number;
+};
+
+export type RecordStepResultResult =
+	// Sucesso com sucessor: o job dele entrou na fila.
+	| { ok: true; outcome: "advanced"; nextNodeId: string }
+	// Sucesso sem sucessor: a execução terminou `succeeded`.
+	| { ok: true; outcome: "completed" }
+	// Falha com retentativa: o mesmo job volta à fila em `runAt` (texto, como o
+	// `lockedUntil` da captura).
+	| { ok: true; outcome: "retry_scheduled"; runAt: string }
+	// Falha definitiva: etapa e execução `failed`.
+	| { ok: true; outcome: "failed" }
+	| LeaseLost;
