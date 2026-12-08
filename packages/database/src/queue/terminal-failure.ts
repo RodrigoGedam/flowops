@@ -12,9 +12,14 @@ import { expectRows, query } from "./sql.js";
 // - `failed`: a etapa falhou com um erro do motor, sem retentativa ou na 4ª tentativa.
 //   O `step_attempts_exhausted` fica de fora: ele só existe no caso abaixo. O
 //   `transform_path_missing` leva o campo e o caminho da configuração (ENG-T04), e só
-//   ele: o tipo recusa `field` e `path` com outro código, e o código sem eles;
+//   ele;
 // - `abandoned`: a 4ª tentativa perdeu o lease (ENG-J14). A tentativa fica com
 //   `lease_expired`, e a etapa com `step_attempts_exhausted`.
+//
+// As outras variantes declaram `field?: never` e `path?: never`. Sem isso, o
+// TypeScript só recusaria os dois num literal escrito direto na chamada: um objeto
+// guardado antes numa variável passaria com campo e caminho num código que não os
+// admite, e o CHECK do banco só recusaria a etapa na gravação (FLOW-25B-02).
 export type TerminalOutcome =
 	| {
 			attempt: "failed";
@@ -22,6 +27,8 @@ export type TerminalOutcome =
 				StepFailureCode,
 				"step_attempts_exhausted" | "transform_path_missing"
 			>;
+			field?: never;
+			path?: never;
 	  }
 	| {
 			attempt: "failed";
@@ -29,7 +36,7 @@ export type TerminalOutcome =
 			field: string;
 			path: string;
 	  }
-	| { attempt: "abandoned" };
+	| { attempt: "abandoned"; field?: never; path?: never };
 
 // Grava a falha terminal inteira, sempre com o relógio `ts` da transação:
 // 1. a tentativa atual encerrada;

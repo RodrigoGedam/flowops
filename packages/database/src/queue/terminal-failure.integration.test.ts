@@ -397,4 +397,35 @@ describe("terminal failure", () => {
 		).rejects.toThrow("etapas puladas");
 		expect(await queueSnapshot(pool, executionId)).toEqual(before);
 	});
+
+	// Prova de tipos, conferida pelo `typecheck` (FLOW-25B-02). Os objetos ficam em
+	// variáveis, com `as const`, porque um literal escrito direto já passaria pela
+	// checagem de propriedades a mais; é a variável que exige o `never`. Cada
+	// `@ts-expect-error` sem erro embaixo reprova o `typecheck`.
+	it("types: field and path only with transform_path_missing", () => {
+		const otherCode = {
+			attempt: "failed",
+			errorCode: "output_too_large",
+			field: "orderId",
+			path: "order.id",
+		} as const;
+		const abandonedWithPath = {
+			attempt: "abandoned",
+			field: "orderId",
+			path: "order.id",
+		} as const;
+		const missingWithoutPath = {
+			attempt: "failed",
+			errorCode: "transform_path_missing",
+		} as const;
+
+		// @ts-expect-error: campo e caminho com outro código.
+		const withOtherCode: TerminalOutcome = otherCode;
+		// @ts-expect-error: campo e caminho com `abandoned`.
+		const withAbandoned: TerminalOutcome = abandonedWithPath;
+		// @ts-expect-error: `transform_path_missing` sem campo e caminho.
+		const withoutPath: TerminalOutcome = missingWithoutPath;
+
+		expect([withOtherCode, withAbandoned, withoutPath]).toHaveLength(3);
+	});
 });
