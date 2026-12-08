@@ -430,6 +430,19 @@ export async function makeDue(pool: Pool, jobId: string): Promise<void> {
 		throw new Error("fixture job did not become due");
 }
 
+// Leva o `run_at` de um job `queued` para 1 hora à frente do relógio do banco. Prova
+// que a captura recusa um job ainda não vencido sem depender da velocidade da
+// máquina: uma espera curta, como os 2 s da primeira retentativa, pode vencer antes
+// da captura do teste (FLOW-25B-01).
+export async function postpone(pool: Pool, jobId: string): Promise<void> {
+	const result = await pool.query(
+		`update jobs set run_at = clock_timestamp() + interval '1 hour'
+		where id = $1 and status = 'queued'`,
+		[jobId],
+	);
+	if (result.rowCount !== 1) throw new Error("fixture job was not postponed");
+}
+
 // Estado da fila de uma execução como texto, com os instantes em microssegundos: a
 // execução, as etapas, os jobs e as tentativas, em ordem estável. Compara o banco
 // antes e depois de uma operação que não deveria gravar nada.

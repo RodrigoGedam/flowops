@@ -19,6 +19,7 @@ import {
 	jobsOf,
 	lockJobRow,
 	makeDue,
+	postpone,
 	queueSnapshot,
 	readGraph,
 	rollbackAndRelease,
@@ -462,7 +463,10 @@ describe("recordStepResult", () => {
 						await executionStateOf(pool, executionId),
 					).toMatchObject({ status: "running" });
 					await expectS15(executionId);
-					// Antes do `run_at`, nada a capturar.
+					// Antes do `run_at`, nada a capturar. O `run_at` exato já foi conferido
+					// acima; o job vai para 1 hora à frente, para a recusa não depender da
+					// velocidade da máquina (FLOW-25B-01).
+					await postpone(pool, job.jobId);
 					expect(await captureJob(db)).toEqual({ kind: "empty" });
 					await makeDue(pool, job.jobId);
 				}
