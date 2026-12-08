@@ -257,21 +257,20 @@
 
 - Aprovação (27/11/2026): o Rodrigo aprovou a 1.1 no HEAD 3972ca0, depois da reinspeção APPROVED do Claude Sonnet 5.5 medium. A conferência manual do EditorConfig, com tab de largura 4 em .ts e .md, foi confirmada pelo Rodrigo. Os 4 achados baixos (R12-01 a R12-04) entram como pré-trabalho da 1.2. A publicação no GitHub fica para depois da 1.3 (CI). Estado: concluído e validado.
 
-## Próxima sessão — ponto de retomada (08/12/2026, após a 2.5a)
+## Próxima sessão — ponto de retomada (08/12/2026, após a 2.5b)
 
-- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b, 2.3a, 2.3b, 2.4a, 2.4b e 2.5a estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
+- Estado: as etapas 0 e 1 e as subetapas 2.1a, 2.1b1, 2.1b2, 2.1c, 2.2a1, 2.2a2, 2.2b, 2.3a, 2.3b, 2.4a, 2.4b, 2.5a e 2.5b estão concluídas e validadas. A `main` está publicada em <https://github.com/RodrigoGedam/flowops>.
 - **Roteamento original retomado em 06/12/2026**, com o reset da cota do Codex. O roteamento só com o Claude terminou.
     - O Codex revisa as ordens pelo runner `review`.
-    - Cada subetapa segue o roteamento do backlog. Na 2.5b, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
+    - Cada subetapa segue o roteamento do backlog. Na 2.5c, a Sonnet 5.5 high constrói, e o GPT-6.2 Sol high inspeciona pelo runner `inspect --builder claude`.
 - O `packages/workflow-engine` deixou de ser exclusivo do Codex depois da 2.2b.
-- Próxima ação: o tech lead levanta as decisões da **2.5b — Persistência de resultados** com o Rodrigo e escreve a ordem.
-- Avisos da 2.3a à 2.5a para as próximas ordens:
+- Próxima ação: o tech lead levanta as decisões da **2.5c — Worker e histórico** com o Rodrigo e escreve a ordem.
+- Avisos da 2.3a à 2.5b para as próximas ordens:
     - o input JSON `null` é diferente do `NULL` do SQL. A 2.4a (disparo) já o preserva; a 3.4b (reprocessamento) precisa preservá-lo e testá-lo;
     - os testes não limpam o banco com `TRUNCATE`; usam rollback ou um banco novo;
     - operações com transação usam o `inReadCommitted` (`packages/database/src/operations/workflow-lock.ts`), e não o `db.transaction` do Drizzle 0.45.4, que não devolve a conexão ao pool se o `BEGIN` falhar;
     - toda gravação de versão passa pelas operações da 2.3b, porque o número depende da trava do workflow;
-    - a 2.5b conclui o job atual antes de inserir o sucessor, na mesma transação, ou o índice parcial `jobs_active_execution_idx` recusa a inserção;
-    - a 2.5b grava a conclusão e a retentativa dentro do `withLease`, usa o `failStepTerminally` na falha sem retentativa e na 4ª tentativa, e resolve o que restou do FLOW-24B-05;
+    - a 2.5c grava todo resultado pelo `recordStepResult` (2.5b). Uma exceção dele é defeito ou falha do banco: não vira `step_internal_error`. O worker para o heartbeat e deixa o lease vencer, para a recaptura. Depois de uma queda no `COMMIT`, repetir a chamada é seguro;
     - a 2.5c guarda `jobId` e `leaseToken` da captura e abandona o resultado, com `cancel()`, quando o heartbeat responde `lease_lost`. Lê a flag e decide `faultInjectionEnabled` antes do `startStep`, e espera o `ended` para liberar a vaga de concorrência e para encerrar o processo;
     - o resultado `canceled` do executor (2.5a) nunca é gravado;
     - a 2.6a registra só o `safeErrorCode` de uma falha do banco, valida o formato UUID dos IDs antes de chamar as operações e traduz as recusas para 404, 409, 413 e 422.
@@ -1605,3 +1604,10 @@
 - **Comentário corrigido pelo tech lead**, com aprovação do Rodrigo, neste commit: em `terminal-failure.ts`, a frase sobre o `never` dizia que o CHECK do banco recusaria a etapa. Sem o `never`, a função descartaria os campos indevidos e gravaria nulos. Só o comentário muda, depois da reinspeção.
 - **Push e PR** autorizados pelo Rodrigo. A integração depende do CI e de outra autorização.
 - **Estado** em andamento.
+
+### 2.5b — Integração (08/12/2026)
+
+- **Publicação**, autorizada pelo Rodrigo: PR [#18](https://github.com/RodrigoGedam/flowops/pull/18), com `verify` e `integration` passando em `4f02e93`. No CI Linux, nenhum teste foi pulado: `test` com 857 aprovados e `test:integration` com 326.
+- **Integração**, aprovada pelo Rodrigo: fast-forward da `main` até `4f02e93`, `history` e `index` com 0, e push. O PR #18 ficou merged, e a branch e o worktree foram removidos.
+- **Último commit verde:** `4f02e93`.
+- **Estado:** concluído e validado.
